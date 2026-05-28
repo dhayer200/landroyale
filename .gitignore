@@ -6,3 +6,8 @@ viz/output/
 *.egg-info/
 .venv/
 venv/
+node_modules/
+.next/
+platform/frontend/.env.local
+platform/backend/.env
+*.log
