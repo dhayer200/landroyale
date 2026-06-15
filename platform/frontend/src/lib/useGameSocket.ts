@@ -1,40 +1,64 @@
 "use client";
 
 import { useEffect, useRef, useCallback } from "react";
-import type { GameEvent } from "@/types/game";
+import type { GameEvent } from "@/lib/game/types";
 
-const WS_BASE = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:8000";
+const WS_BASE = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:3000";
 
+const SECRET_KEY = (gameId: string, seat: number) => `lr_secret_${gameId}_${seat}`;
+
+export function storeSeatSecret(gameId: string, seatIndex: number, secret: string) {
+  try { localStorage.setItem(SECRET_KEY(gameId, seatIndex), secret); } catch { /* SSR */ }
+}
+
+// wsVersion: increment this to force a WS reconnect (e.g. after storing the secret)
 export function useGameSocket(
   gameId: string,
   seatIndex: number,
-  onEvent: (event: GameEvent) => void
+  wsVersion: number,
+  onEvent: (event: GameEvent) => void,
 ) {
   const wsRef = useRef<WebSocket | null>(null);
   const onEventRef = useRef(onEvent);
   onEventRef.current = onEvent;
 
   useEffect(() => {
-    const ws = new WebSocket(`${WS_BASE}/ws/game/${gameId}/${seatIndex}`);
-    wsRef.current = ws;
+    let dead = false;
 
-    ws.onmessage = (e) => {
-      try {
-        const event = JSON.parse(e.data) as GameEvent;
-        onEventRef.current(event);
-      } catch {
-        // ignore malformed messages
-      }
-    };
+    function connect() {
+      if (dead) return;
+      let secret = "";
+      try { secret = localStorage.getItem(SECRET_KEY(gameId, seatIndex)) ?? ""; } catch { /* SSR */ }
 
-    ws.onerror = () => {
-      console.error("[WS] Connection error");
-    };
+      const url = `${WS_BASE}/ws/game/${gameId}/${seatIndex}${secret ? `?secret=${secret}` : ""}`;
+      console.log(`[WS] connecting seat=${seatIndex} secret=${secret ? "✓" : "NONE"} v=${wsVersion}`);
+      const ws = new WebSocket(url);
+      wsRef.current = ws;
+
+      ws.onopen = () => console.log(`[WS] open seat=${seatIndex}`);
+      ws.onmessage = (e) => {
+        try {
+          const event = JSON.parse(e.data) as GameEvent;
+          if (event.type === "error") console.error(`[WS] server error:`, event.message);
+          onEventRef.current(event);
+        } catch { /* ignore */ }
+      };
+      ws.onerror = (e) => console.error(`[WS] error`, e);
+      ws.onclose = (e) => {
+        console.log(`[WS] closed code=${e.code} reason=${e.reason}`);
+        if (!dead && e.code !== 1000 && e.code !== 1008) {
+          setTimeout(connect, 2000);
+        }
+      };
+    }
+
+    connect();
 
     return () => {
-      ws.close();
+      dead = true;
+      if (wsRef.current) { wsRef.current.onclose = null; wsRef.current.close(1000); }
     };
-  }, [gameId, seatIndex]);
+  }, [gameId, seatIndex, wsVersion]); // wsVersion bump forces reconnect after secret is stored
 
   const send = useCallback((action: string, params: Record<string, unknown> = {}) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {

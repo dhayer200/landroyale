@@ -1,21 +1,21 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
-import { ClerkProvider } from "@clerk/nextjs";
+import { Space_Grotesk, Playfair_Display } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({ subsets: ["latin"] });
+const sans = Space_Grotesk({ subsets: ["latin"], weight: ["400", "500", "600", "700"], variable: "--font-sans" });
+const serif = Playfair_Display({ subsets: ["latin"], weight: ["400", "500", "600", "700", "800", "900"], variable: "--font-serif" });
 
 export const metadata: Metadata = {
-  title: "MonopolyIQ",
-  description: "Chess.com for competitive Monopoly — play online, review your decisions, improve your game.",
+  title: "Land Royale",
+  description: "Competitive property trading online. Play, review every decision, and improve with AI.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <ClerkProvider>
-      <html lang="en">
-        <body className={inter.className}>{children}</body>
-      </html>
-    </ClerkProvider>
+    <html lang="en">
+      <body className={`${sans.variable} ${serif.variable} ${sans.className}`}>
+        {children}
+      </body>
+    </html>
   );
 }

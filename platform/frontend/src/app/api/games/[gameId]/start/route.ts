@@ -1,0 +1,71 @@
+import { NextRequest, NextResponse } from "next/server";
+import { query, queryOne } from "@/lib/db";
+import { getOrCreateSession } from "@/lib/game/session";
+import { generateSeatSecrets, getSecretsForGame } from "@/lib/seatSecrets";
+
+export async function POST(
+  _req: NextRequest,
+  { params }: { params: Promise<{ gameId: string }> },
+) {
+  try {
+    const { gameId } = await params;
+
+    const game = await queryOne<{ id: string; status: string; rng_seed: number }>(
+      "SELECT id, status, rng_seed FROM games WHERE id = $1",
+      [gameId],
+    );
+
+    if (!game) return NextResponse.json({ error: "Game not found" }, { status: 404 });
+    if (game.status !== "lobby") return NextResponse.json({ error: "Game not in lobby state" }, { status: 400 });
+
+    const players = await query<{
+      seat_index: number; display_name: string; is_bot: boolean;
+    }>(
+      "SELECT seat_index, display_name, is_bot FROM game_players WHERE game_id = $1 ORDER BY seat_index",
+      [gameId],
+    );
+
+    if (players.length < 1) {
+      return NextResponse.json({ error: "No players" }, { status: 400 });
+    }
+
+    // Create in-memory session
+    const session = getOrCreateSession(
+      gameId,
+      players.map(p => ({
+        seatIndex: p.seat_index,
+        name: p.display_name,
+        isBot: p.is_bot,
+      })),
+      game.rng_seed,
+    );
+
+    // Update game status
+    await query(
+      "UPDATE games SET status = 'active', started_at = NOW() WHERE id = $1",
+      [gameId],
+    );
+
+    // Save initial snapshot
+    await query(
+      `INSERT INTO game_state_snapshots (id, game_id, turn_number, state_json, updated_at)
+       VALUES (gen_random_uuid(), $1, 0, $2, NOW())
+       ON CONFLICT (game_id) DO UPDATE SET state_json = $2, turn_number = 0, updated_at = NOW()`,
+      [gameId, JSON.stringify(session.state)],
+    );
+
+    // Generate seat secrets for human players (bots don't need them)
+    const humanSeats = players.filter(p => !p.is_bot).map(p => p.seat_index);
+    generateSeatSecrets(gameId, humanSeats);
+
+    return NextResponse.json({
+      status: "started",
+      game_id: gameId,
+      state: session.state,
+      seatSecrets: getSecretsForGame(gameId),
+    });
+  } catch (e) {
+    console.error("[POST /api/games/[gameId]/start]", e);
+    return NextResponse.json({ error: String(e) }, { status: 500 });
+  }
+}

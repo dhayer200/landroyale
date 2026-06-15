@@ -1,14 +1,24 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { getSavedName, saveName, tokenHeaders } from "@/lib/userToken";
+import { Suspense } from "react";
 
-export default function JoinLobbyPage() {
+function JoinForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [code, setCode] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    const urlCode = searchParams.get("code");
+    if (urlCode) setCode(urlCode.toUpperCase());
+    const saved = getSavedName();
+    if (saved) setDisplayName(saved);
+  }, [searchParams]);
 
   async function handleJoin() {
     const trimCode = code.trim().toUpperCase();
@@ -17,6 +27,7 @@ export default function JoinLobbyPage() {
       setError("Enter both an invite code and a name");
       return;
     }
+    saveName(trimName);
     setLoading(true);
     setError("");
 
@@ -26,9 +37,13 @@ export default function JoinLobbyPage() {
 
       const joinRes = await fetch(
         `/api/lobbies/${trimCode}/join?display_name=${encodeURIComponent(trimName)}`,
-        { method: "POST" }
+        { method: "POST", headers: tokenHeaders() }
       );
       if (!joinRes.ok) throw new Error(await joinRes.text());
+
+      const player = await joinRes.json();
+      // Store this browser's seat so the game page connects as the right player
+      sessionStorage.setItem("lr_seat", String(player.seat_index));
 
       router.push(`/lobby/${trimCode}`);
     } catch (e: unknown) {
@@ -53,6 +68,7 @@ export default function JoinLobbyPage() {
               placeholder="XXXXXXXX"
               className="w-full px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white placeholder:text-white/30 focus:outline-none focus:border-white/30 tracking-widest font-mono uppercase"
               maxLength={8}
+              autoFocus={!code}
             />
           </div>
 
@@ -63,6 +79,7 @@ export default function JoinLobbyPage() {
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Display name"
+              onKeyDown={e => e.key === "Enter" && handleJoin()}
               className="w-full px-3 py-2 rounded-md bg-white/5 border border-white/10 text-white placeholder:text-white/30 focus:outline-none focus:border-white/30"
               maxLength={32}
             />
@@ -80,5 +97,13 @@ export default function JoinLobbyPage() {
         </button>
       </div>
     </main>
+  );
+}
+
+export default function JoinLobbyPage() {
+  return (
+    <Suspense>
+      <JoinForm />
+    </Suspense>
   );
 }
