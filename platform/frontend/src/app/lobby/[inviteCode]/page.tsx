@@ -21,6 +21,7 @@ interface LobbyData {
   max_players: number;
   player_count: number;
   timer_mode: string;
+  rules_summary?: string;
   players: Player[];
 }
 
@@ -152,6 +153,11 @@ export default function LobbyWaitingPage() {
           <p style={{ fontSize: 13, color: "rgba(255,255,255,0.4)", marginTop: 4 }}>
             Pick a token, then ready up to start
           </p>
+          {lobby.rules_summary && (
+            <p style={{ fontSize: 11, color: "rgba(255,255,255,0.35)", marginTop: 8, fontStyle: "italic" }}>
+              House rules: {lobby.rules_summary}
+            </p>
+          )}
         </div>
 
         {/* Piece grid */}

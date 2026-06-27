@@ -4,6 +4,8 @@ import {
   CHANCE_CARDS, COMMUNITY_CHEST_CARDS, shuffleDeck, applyCardEffect,
 } from "./cards";
 import { partnerSeat, type GameFormat } from "../teams";
+import { DEFAULT_RULES, type GameRules } from "../rulePresets";
+import { collectFreeParkingJackpot, goSalaryAmount, payToBank, rulesOf } from "./gameRules";
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
@@ -27,11 +29,11 @@ export function createGame(
   gameId: string,
   players: Array<{ name: string; seatIndex: number }>,
   seed?: number,
-  opts?: { format?: GameFormat; teamBySeat?: Record<number, number>; startingCash?: number },
+  opts?: { format?: GameFormat; teamBySeat?: Record<number, number>; rules?: GameRules },
 ): GameState {
   const rngSeed = seed ?? Math.floor(Math.random() * 0xFFFFFFFF);
   const turnOrder = seededShuffle(players.map(p => p.seatIndex), rngSeed);
-  const startingCash = opts?.startingCash ?? 1500;
+  const rules: GameRules = { ...DEFAULT_RULES, ...opts?.rules };
   return {
     gameId,
     turnNumber: 0,
@@ -41,10 +43,12 @@ export function createGame(
     gamePhase: "acquisition",
     format: opts?.format ?? "ffa",
     teamBySeat: opts?.teamBySeat,
+    rules,
+    freeParkingPool: 0,
     players: players.map(p => ({
       seatIndex: p.seatIndex,
       name: p.name,
-      cash: startingCash,
+      cash: rules.startingCash,
       position: 0,
       inJail: false,
       jailTurns: 0,
@@ -146,7 +150,11 @@ export function getAvailableActions(state: GameState, seatIndex: number): Availa
       disabled: player.cash < (sq.price ?? 0),
       disabledReason: player.cash < (sq.price ?? 0) ? "Not enough cash" : undefined,
     });
-    actions.push({ id: "decline_property", label: "Skip (Auction)", style: "secondary" });
+    actions.push({
+      id: "decline_property",
+      label: rulesOf(state).auctionOnDecline ? "Decline — start auction" : "Pass — leave unowned",
+      style: "secondary",
+    });
   }
 
   if (state.turnPhase === "post_roll") {
@@ -209,13 +217,17 @@ function getManagementActions(state: GameState, seatIndex: number): AvailableAct
       if (ownsAll && noneGroupMortgaged && !isHotel && canBuildHere) {
         const needsHotel = wouldBeHotel;
         const hasSupply = needsHotel ? state.hotelsInBank > 0 : state.housesInBank > 0;
+        const groupHasHotel = groupPositions.some(p => (player.houses[p] ?? 0) === 5);
+        const hotelBlocked = needsHotel && rulesOf(state).oneHotelPerMonopoly && groupHasHotel;
         actions.push({
           id: "build_house",
           label: `Build ${needsHotel ? "Hotel" : "House"} on ${sq.name} [${currentHouses}→${currentHouses + 1}] ($${sq.houseCost})`,
           params: { position: pos },
           style: "secondary",
-          disabled: player.cash < sq.houseCost || !hasSupply,
-          disabledReason: !hasSupply ? "Bank ran out" : player.cash < sq.houseCost ? "Not enough cash" : undefined,
+          disabled: player.cash < sq.houseCost || !hasSupply || hotelBlocked,
+          disabledReason: hotelBlocked
+            ? "One hotel per monopoly (house rule)"
+            : !hasSupply ? "Bank ran out" : player.cash < sq.houseCost ? "Not enough cash" : undefined,
         });
       }
 
@@ -313,7 +325,13 @@ export function applyAction(
   }
 
   switch (action) {
-    case "roll_dice": return guardedResult(doRollDice(state, seatIndex));
+    case "roll_dice": {
+      const forced =
+        typeof params.die1 === "number" && typeof params.die2 === "number"
+          ? { die1: params.die1, die2: params.die2 }
+          : undefined;
+      return guardedResult(doRollDice(state, seatIndex, forced));
+    }
     case "buy_property": return guardedResult(doBuyProperty(state, seatIndex));
     case "decline_property": return guardedResult(doDeclineProperty(state, seatIndex));
     case "end_turn": return guardedResult(doEndTurn(state, seatIndex));
@@ -351,13 +369,17 @@ function guardedResult(result: ActionResult): ActionResult {
 
 // ─── Roll Dice ────────────────────────────────────────────────────────────────
 
-function doRollDice(state: GameState, seatIndex: number): ActionResult {
+function doRollDice(
+  state: GameState,
+  seatIndex: number,
+  forced?: { die1: number; die2: number },
+): ActionResult {
   if (state.turnPhase !== "pre_roll") {
     return { ok: false, error: "Cannot roll right now", state, events: [] };
   }
 
-  const d1 = Math.floor(Math.random() * 6) + 1;
-  const d2 = Math.floor(Math.random() * 6) + 1;
+  const d1 = forced?.die1 ?? Math.floor(Math.random() * 6) + 1;
+  const d2 = forced?.die2 ?? Math.floor(Math.random() * 6) + 1;
   const total = d1 + d2;
   const isDoubles = d1 === d2;
 
@@ -377,12 +399,11 @@ function doRollDice(state: GameState, seatIndex: number): ActionResult {
     } else {
       player.jailTurns++;
       if (player.jailTurns >= 3) {
-        // Forced to pay bail after 3 failed rolls — handled separately via pay_bail
-        // or we auto-collect here
-        player.cash -= Math.min(50, player.cash);
+        payToBank(newState, seatIndex, 50);
         player.inJail = false;
         player.jailTurns = 0;
-        events.push(makeEvent("pay_bail", seatIndex, [`${player.name} paid $50 bail (forced after 3 turns)`], { amount: 50 }));
+        const poolNote = rulesOf(newState).freeParkingJackpot ? " (added to Free Parking pot)" : "";
+        events.push(makeEvent("pay_bail", seatIndex, [`${player.name} paid $50 bail (forced after 3 turns)${poolNote}`], { amount: 50 }));
       } else {
         events.push(makeEvent("roll_dice", seatIndex, [`${player.name} rolled ${d1}+${d2}=${total} — no doubles, stuck in jail (turn ${player.jailTurns}/3)`], { die1: d1, die2: d2, inJail: true }));
         newState.turnPhase = "post_roll";
@@ -415,12 +436,14 @@ function doRollDice(state: GameState, seatIndex: number): ActionResult {
   const landedOnGo = newPos === 0;
 
   if (!landedOnGo && passedGo) {
-    player.cash += 200;
-    events.push(makeEvent("collect_go", seatIndex, [`${player.name} passed Go — collected $200`], { amount: 200 }));
+    const salary = goSalaryAmount(state);
+    player.cash += salary;
+    events.push(makeEvent("collect_go", seatIndex, [`${player.name} passed Go — collected $${salary}`], { amount: salary }));
   }
   if (landedOnGo) {
-    player.cash += 200;
-    events.push(makeEvent("collect_go", seatIndex, [`${player.name} landed on Go — collected $200`], { amount: 200 }));
+    const salary = goSalaryAmount(state);
+    player.cash += salary;
+    events.push(makeEvent("collect_go", seatIndex, [`${player.name} landed on Go — collected $${salary}`], { amount: salary }));
   }
 
   player.position = newPos;
@@ -472,10 +495,16 @@ function handleLanding(
 
     case "tax": {
       newState = deepClone(state);
-      const p = newState.players[seatIndex];
-      const amt = Math.min(sq.taxAmount!, p.cash);
-      p.cash -= amt;
-      events.push(makeEvent("pay_tax", seatIndex, [`${player.name} paid $${amt} tax`], { amount: amt }));
+      const amt = Math.min(sq.taxAmount!, newState.players[seatIndex].cash);
+      payToBank(newState, seatIndex, amt);
+      events.push(makeEvent("pay_tax", seatIndex, [`${player.name} paid $${amt} tax${rulesOf(newState).freeParkingJackpot ? " (to Free Parking pot)" : ""}`], { amount: amt }));
+      return { state: newState, events };
+    }
+
+    case "free_parking": {
+      newState = deepClone(state);
+      const { amount, log } = collectFreeParkingJackpot(newState, seatIndex);
+      if (log) events.push(makeEvent("free_parking", seatIndex, [log], { amount }));
       return { state: newState, events };
     }
 
@@ -669,6 +698,16 @@ function doDeclineProperty(state: GameState, seatIndex: number): ActionResult {
   const player = newState.players[seatIndex];
   const sq = BOARD[player.position];
 
+  if (!rulesOf(newState).auctionOnDecline) {
+    newState.turnPhase = "post_roll";
+    const events: GameEvent[] = [
+      makeEvent("decline_property", seatIndex, [
+        `${player.name} passed on ${sq.name} — property stays unowned`,
+      ], { position: player.position }),
+    ];
+    return { ok: true, state: newState, events };
+  }
+
   // Build auction bidding order: everyone except bankrupt, starting after decliner
   const activePlayers = newState.turnOrder.filter(s => !newState.players[s]?.isBankrupt);
   const declineIdx = activePlayers.indexOf(seatIndex);
@@ -756,13 +795,14 @@ function doPayBail(state: GameState, seatIndex: number): ActionResult {
 
   const newState = deepClone(state);
   const p = newState.players[seatIndex];
-  p.cash -= 50;
+  payToBank(newState, seatIndex, 50);
   p.inJail = false;
   p.jailTurns = 0;
   newState.turnPhase = "pre_roll";
 
+  const poolNote = rulesOf(newState).freeParkingJackpot ? " (added to Free Parking pot)" : "";
   const events: GameEvent[] = [
-    makeEvent("pay_bail", seatIndex, [`${p.name} paid $50 bail — free to move`], { amount: 50 }),
+    makeEvent("pay_bail", seatIndex, [`${p.name} paid $50 bail${poolNote} — free to move`], { amount: 50 }),
   ];
   return { ok: true, state: newState, events };
 }
@@ -805,6 +845,10 @@ function doBuildHouse(state: GameState, seatIndex: number, pos: number): ActionR
   if (player.cash < sq.houseCost) return { ok: false, error: "Not enough cash", state, events: [] };
 
   const isHotel = curHouses === 4;
+  if (isHotel && rulesOf(state).oneHotelPerMonopoly) {
+    const hasHotelInGroup = group.some(p => p !== pos && (player.houses[p] ?? 0) === 5);
+    if (hasHotelInGroup) return { ok: false, error: "One hotel per monopoly (house rule)", state, events: [] };
+  }
   if (isHotel && state.hotelsInBank === 0) return { ok: false, error: "No hotels in bank", state, events: [] };
   if (!isHotel && state.housesInBank === 0) return { ok: false, error: "No houses in bank", state, events: [] };
 

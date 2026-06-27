@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
+import { mergeRules } from "@/lib/rulePresets";
 
 function genInviteCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
       max_players?: number;
       bot_count?: number;
       bot_difficulty?: string;
-      rules?: { startingCash?: number };
+      rules?: Record<string, unknown>;
     };
 
     const mode = body.mode ?? "private";
@@ -26,8 +27,8 @@ export async function POST(req: NextRequest) {
     const maxPlayers = body.max_players ?? 4;
     const botCount = Math.min(body.bot_count ?? 0, maxPlayers - 1);
     const botDifficulty = body.bot_difficulty ?? "elizabeth";
-    const startingCash = body.rules?.startingCash ?? 1500;
-    const rulesJson = JSON.stringify({ startingCash });
+    const rules = mergeRules(body.rules);
+    const rulesJson = JSON.stringify(rules);
 
     // Find a unique invite code
     let inviteCode = genInviteCode();

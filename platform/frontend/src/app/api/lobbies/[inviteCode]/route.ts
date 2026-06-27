@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
+import { parseRulesJson, rulesSummary } from "@/lib/rulePresets";
 
 export async function GET(
   _req: NextRequest,
@@ -10,9 +11,9 @@ export async function GET(
 
     const game = await queryOne<{
       id: string; mode: string; status: string; timer_mode: string;
-      invite_code: string; max_players: number; created_at: string;
+      invite_code: string; max_players: number; created_at: string; rules_json: unknown;
     }>(
-      "SELECT id, mode, status, timer_mode, invite_code, max_players, created_at FROM games WHERE invite_code = $1",
+      "SELECT id, mode, status, timer_mode, invite_code, max_players, created_at, rules_json FROM games WHERE invite_code = $1",
       [inviteCode],
     );
 
@@ -23,6 +24,8 @@ export async function GET(
       [game.id],
     );
 
+    const rules = parseRulesJson(game.rules_json);
+
     return NextResponse.json({
       id: game.id,
       mode: game.mode,
@@ -32,6 +35,8 @@ export async function GET(
       max_players: game.max_players,
       player_count: players.length,
       players,
+      rules,
+      rules_summary: rulesSummary(rules),
       created_at: game.created_at,
     });
   } catch (e) {

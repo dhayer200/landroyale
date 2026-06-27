@@ -5,18 +5,41 @@ import { useRouter } from "next/navigation";
 import SiteHeader from "@/components/SiteHeader";
 import { storeSeatSecret } from "@/lib/useGameSocket";
 import { getSavedName, saveName, tokenHeaders } from "@/lib/userToken";
-import { TIMER_LABEL, QUEUE_PRESETS, type TimerMode } from "@/lib/timerConfig";
+import type { TimerMode } from "@/lib/timerConfig";
+import type { QueuePreset } from "@/lib/queuePopularity";
 
 type Mode = "1v1" | "ffa4" | "2v2";
-const MODE_LABEL: Record<Mode, string> = { "1v1": "1 vs 1", "ffa4": "4-Player FFA", "2v2": "2 vs 2 Teams" };
+type Step = "mode" | "clock";
+
+const MODES: { id: Mode; label: string; detail: string }[] = [
+  { id: "1v1", label: "1 vs 1", detail: "Head to head" },
+  { id: "ffa4", label: "4-player FFA", detail: "Free-for-all" },
+  { id: "2v2", label: "2 vs 2", detail: "Teams · seats 0+2 vs 1+3" },
+];
+
+const CLOCKS: { id: TimerMode; label: string; detail: string }[] = [
+  { id: "none", label: "No timer", detail: "Untimed turns" },
+  { id: "blitz", label: "Blitz", detail: "30 seconds per turn" },
+  { id: "rapid", label: "Rapid", detail: "60 seconds per turn" },
+  { id: "classical", label: "Classical", detail: "120 seconds per turn" },
+];
+
+const MODE_LABEL: Record<Mode, string> = Object.fromEntries(MODES.map(m => [m.id, m.label])) as Record<Mode, string>;
+const CLOCK_LABEL: Record<TimerMode, string> = Object.fromEntries(CLOCKS.map(c => [c.id, c.label])) as Record<TimerMode, string>;
+
+function presetLabel(p: QueuePreset): string {
+  return `${MODE_LABEL[p.mode]} · ${CLOCK_LABEL[p.timer_mode]}`;
+}
+
 const MODE_SIZE: Record<Mode, number> = { "1v1": 2, "ffa4": 4, "2v2": 4 };
-const TIMERS: TimerMode[] = ["none", "blitz", "rapid", "classical"];
 
 export default function QueuePage() {
   const router = useRouter();
+  const [step, setStep] = useState<Step>("mode");
   const [name, setName] = useState("");
-  const [mode, setMode] = useState<Mode>("ffa4");
-  const [timerMode, setTimerMode] = useState<TimerMode>("rapid");
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [timerMode, setTimerMode] = useState<TimerMode | null>(null);
+  const [presets, setPresets] = useState<QueuePreset[]>([]);
   const [myRating, setMyRating] = useState<number | null>(null);
   const [state, setState] = useState<"idle" | "waiting" | "matched">("idle");
   const [queueSize, setQueueSize] = useState(0);
@@ -31,17 +54,29 @@ export default function QueuePage() {
       .then(r => r.json())
       .then(d => { if (d.user?.rating != null) setMyRating(d.user.rating); })
       .catch(() => {});
+    fetch("/api/queue/presets")
+      .then(r => r.json())
+      .then(d => { if (d.ready && Array.isArray(d.presets)) setPresets(d.presets); })
+      .catch(() => {});
   }, []);
 
-  function applyPreset(presetId: string) {
-    const p = QUEUE_PRESETS.find(x => x.id === presetId);
-    if (!p) return;
+  function pickMode(m: Mode) {
+    setMode(m);
+    setTimerMode(null);
+    setStep("clock");
+    setError("");
+  }
+
+  function pickPreset(p: QueuePreset) {
     setMode(p.mode);
-    setTimerMode(p.timer);
+    setTimerMode(p.timer_mode);
+    setStep("clock");
+    setError("");
   }
 
   async function join() {
-    if (!name.trim()) { setError("Enter a name"); return; }
+    if (!mode || !timerMode) return;
+    if (!name.trim()) { setError("Enter a display name"); return; }
     saveName(name.trim());
     setError("");
     setState("waiting");
@@ -97,112 +132,129 @@ export default function QueuePage() {
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current); }, []);
 
+  const modeLabel = MODES.find(m => m.id === mode)?.label ?? "";
+  const clockLabel = CLOCKS.find(c => c.id === timerMode)?.label ?? "";
+
   return (
     <>
       <SiteHeader />
-      <main style={{ minHeight: "calc(100vh - 48px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 24, background: "var(--bg)" }}>
-        <div style={{ width: "min(96vw, 440px)" }}>
-          <div style={{ marginBottom: 28 }}>
-            <h1 style={{ fontSize: 24, fontWeight: 900, letterSpacing: -0.5, marginBottom: 4 }}>Find a Game</h1>
-            <p style={{ fontSize: 13, color: "var(--text-muted)" }}>
-              Rated matchmaking · per-turn clock
-              {myRating != null && <span style={{ marginLeft: 8, color: "var(--accent-text)", fontVariantNumeric: "tabular-nums" }}>· {myRating} rating</span>}
-            </p>
-          </div>
-
-          {state === "idle" && (
+      <main className="lobby-page">
+        <div className="lobby-card">
+          {state === "idle" && step === "mode" && (
             <>
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 1, display: "block", marginBottom: 6 }}>Quick presets</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 14 }}>
-                  {QUEUE_PRESETS.map(p => (
-                    <button key={p.id} onClick={() => applyPreset(p.id)} style={{
-                      padding: "10px", borderRadius: 0, fontSize: 11, cursor: "pointer", textAlign: "left",
-                      background: mode === p.mode && timerMode === p.timer ? "var(--accent-soft)" : "var(--surface)",
-                      border: mode === p.mode && timerMode === p.timer ? "1px solid var(--accent)" : "1px solid var(--border-soft)",
-                      color: "var(--text)",
-                    }}>
-                      <div style={{ fontWeight: 700, marginBottom: 2 }}>{p.label}</div>
-                      <div style={{ color: "var(--text-muted)", fontSize: 10 }}>{p.subtitle}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <h1 className="lobby-title">Play</h1>
+              <p className="lobby-sub">
+                Rated matchmaking
+                {myRating != null && <> · <span style={{ fontVariantNumeric: "tabular-nums" }}>{myRating}</span></>}
+              </p>
 
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 1, display: "block", marginBottom: 6 }}>Your name</label>
-                <input value={name} onChange={e => setName(e.target.value)} placeholder="Display name"
-                  onKeyDown={e => e.key === "Enter" && join()} autoFocus={!name}
-                  style={{ width: "100%", padding: "11px 12px", borderRadius: 0, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", fontSize: 14, outline: "none", boxSizing: "border-box" }} />
-              </div>
-
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 1, display: "block", marginBottom: 6 }}>Mode</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 6 }}>
-                  {(["1v1", "ffa4", "2v2"] as Mode[]).map(m => (
-                    <button key={m} onClick={() => setMode(m)} style={{
-                      padding: "10px 8px", borderRadius: 0, fontSize: 12, cursor: "pointer", fontWeight: 600,
-                      background: mode === m ? "var(--surface-2)" : "var(--surface)",
-                      border: mode === m ? "1px solid var(--border)" : "1px solid var(--border-soft)",
-                      color: mode === m ? "var(--text)" : "var(--text-muted)",
-                    }}>
-                      {MODE_LABEL[m]}
-                    </button>
-                  ))}
+              {presets.length > 0 && (
+                <div className="lobby-presets">
+                  <p className="lobby-step-label">Popular</p>
+                  <div className="lobby-list">
+                    {presets.map(p => (
+                      <button
+                        key={`${p.mode}:${p.timer_mode}`}
+                        type="button"
+                        className="lobby-preset-row"
+                        onClick={() => pickPreset(p)}
+                      >
+                        <span>
+                          {presetLabel(p)}
+                          <span className="lobby-row-meta" style={{ display: "block", marginTop: 2 }}>
+                            {p.share_pct}% of recent games
+                          </span>
+                        </span>
+                        <span className="lobby-row-chevron">›</span>
+                      </button>
+                    ))}
+                  </div>
+                  <div className="lobby-divider">or choose manually</div>
                 </div>
-              </div>
+              )}
 
-              <div style={{ marginBottom: 14 }}>
-                <label style={{ fontSize: 11, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: 1, display: "block", marginBottom: 6 }}>Time control</label>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
-                  {TIMERS.map(t => (
-                    <button key={t} onClick={() => setTimerMode(t)} style={{
-                      padding: "10px", borderRadius: 0, fontSize: 12, cursor: "pointer", textAlign: "left",
-                      background: timerMode === t ? "var(--accent-soft)" : "var(--surface)",
-                      border: timerMode === t ? "1px solid var(--accent)" : "1px solid var(--border-soft)",
-                      color: timerMode === t ? "var(--accent-text)" : "var(--text-muted)",
-                    }}>
-                      {TIMER_LABEL[t]}
-                    </button>
-                  ))}
-                </div>
-                <p style={{ fontSize: 11, color: "var(--text-faint)", marginTop: 8, lineHeight: 1.5 }}>
-                  Per-turn clock auto-plays when time runs out. AFK 2 min without acting = resign + 30 min queue ban.
+              <p className="lobby-step-label">Choose a mode</p>
+              <div className="lobby-list">
+                {MODES.map(m => (
+                  <button key={m.id} type="button" className="lobby-row" onClick={() => pickMode(m.id)}>
+                    <span>
+                      {m.label}
+                      <span className="lobby-row-meta" style={{ display: "block", marginTop: 2 }}>{m.detail}</span>
+                    </span>
+                    <span className="lobby-row-chevron">›</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+
+          {state === "idle" && step === "clock" && mode && (
+            <>
+              <button type="button" className="lobby-back" onClick={() => { setStep("mode"); setTimerMode(null); setError(""); }}>
+                ‹ {modeLabel}
+              </button>
+              <h1 className="lobby-title">Time control</h1>
+              <p className="lobby-sub">Per-turn clock for {modeLabel.toLowerCase()}</p>
+              <div className="lobby-list">
+                {CLOCKS.map(c => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    className={`lobby-row${timerMode === c.id ? " selected" : ""}`}
+                    onClick={() => { setTimerMode(c.id); setError(""); }}
+                  >
+                    <span>
+                      {c.label}
+                      <span className="lobby-row-meta" style={{ display: "block", marginTop: 2 }}>{c.detail}</span>
+                    </span>
+                    {timerMode === c.id && <span className="lobby-row-chevron" style={{ color: "var(--accent-text)" }}>✓</span>}
+                  </button>
+                ))}
+              </div>
+              {timerMode && timerMode !== "none" && (
+                <p className="lobby-hint">
+                  If you run out of time on your turn, the game rolls the dice for you and ends your turn immediately.
                 </p>
-              </div>
-
-              {error && <p style={{ fontSize: 12, color: "var(--danger)", marginBottom: 12 }}>{error}</p>}
-
-              <button onClick={join} style={{ width: "100%", padding: "14px", borderRadius: 0, fontSize: 15, fontWeight: 800, cursor: "pointer", background: "var(--accent)", color: "var(--button-primary-text)", border: "none" }}>
-                Join Queue
+              )}
+              <input
+                className="lobby-name"
+                value={name}
+                onChange={e => setName(e.target.value)}
+                placeholder="Display name"
+                onKeyDown={e => e.key === "Enter" && timerMode && join()}
+              />
+              {error && <p className="lobby-error">{error}</p>}
+              <button type="button" className="lobby-play" disabled={!timerMode} onClick={join}>
+                Join queue
               </button>
             </>
           )}
 
-          {state === "waiting" && (
-            <div style={{ textAlign: "center", padding: "32px 0" }}>
-              <div style={{ display: "flex", gap: 6, justifyContent: "center", marginBottom: 20 }}>
+          {state === "waiting" && mode && timerMode && (
+            <div style={{ textAlign: "center", paddingTop: 24 }}>
+              <p className="lobby-title" style={{ marginBottom: 16 }}>Searching…</p>
+              <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 16 }}>
                 {Array.from({ length: MODE_SIZE[mode] }).map((_, i) => (
                   <div key={i} style={{
-                    width: 14, height: 14, borderRadius: "50%",
+                    width: 10, height: 10, borderRadius: "50%",
                     background: i < queueSize ? "var(--success)" : "var(--surface-2)",
+                    border: "1px solid var(--border)",
                   }} />
                 ))}
               </div>
-              <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 6 }}>Searching…</div>
-              <div style={{ fontSize: 13, color: "var(--text-muted)", marginBottom: 8 }}>
-                {queueSize} / {MODE_SIZE[mode]} players · {TIMER_LABEL[timerMode]}
-              </div>
-              <button onClick={leave} style={{ fontSize: 12, color: "var(--text-faint)", background: "none", border: "none", cursor: "pointer" }}>
-                Leave queue
+              <p className="lobby-sub">
+                {queueSize} / {MODE_SIZE[mode]} · {modeLabel} · {clockLabel}
+              </p>
+              <button type="button" className="lobby-back" style={{ marginTop: 20 }} onClick={leave}>
+                Cancel
               </button>
             </div>
           )}
 
           {state === "matched" && (
-            <div style={{ textAlign: "center", padding: "32px 0" }}>
-              <div style={{ fontWeight: 700, fontSize: 18, color: "var(--success)", marginBottom: 6 }}>Match found!</div>
-              <div style={{ fontSize: 13, color: "var(--text-muted)" }}>Joining game…</div>
+            <div style={{ textAlign: "center", paddingTop: 32 }}>
+              <p className="lobby-title" style={{ color: "var(--success)" }}>Match found</p>
+              <p className="lobby-sub">Joining game…</p>
             </div>
           )}
         </div>

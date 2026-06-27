@@ -88,27 +88,280 @@ html.light {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: var(--font-sans), "Space Grotesk", system-ui, sans-serif;
+  font-family: var(--font-sans), "Source Sans 3", system-ui, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  letter-spacing: 0.01em;
   transition: background 0.2s ease, color 0.2s ease;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Panels that use CSS vars */
-.panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0;
+.font-display {
+  font-family: var(--font-serif), "Cormorant Garamond", Georgia, serif;
+  letter-spacing: 0.02em;
 }
 
-.panel-2 {
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 0;
+h1, h2 {
+  font-family: var(--font-serif), "Cormorant Garamond", Georgia, serif;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.force-dark h1,
+.force-dark h2 {
+  font-family: var(--font-sans), "Source Sans 3", system-ui, sans-serif;
+  letter-spacing: 0;
 }
 
 input, textarea, select {
-  background: var(--input-bg) !important;
-  color: var(--fg) !important;
+  background: var(--surface) !important;
+  color: var(--text) !important;
   border-color: var(--border) !important;
+  font-family: inherit;
+}
+
+/* ── Lichess-style lobby / queue ── */
+.lobby-page {
+  min-height: calc(100vh - 41px);
+  display: flex;
+  justify-content: center;
+  padding: 32px 16px 48px;
+}
+
+.lobby-card {
+  width: min(100%, 380px);
+}
+
+.lobby-title {
+  font-family: var(--font-serif), "Cormorant Garamond", Georgia, serif;
+  font-size: 1.75rem;
+  font-weight: 600;
+  margin: 0 0 4px;
+  letter-spacing: 0.02em;
+}
+
+.lobby-sub {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+  margin: 0 0 20px;
+}
+
+.lobby-step-label {
+  font-size: 0.75rem;
+  color: var(--text-faint);
+  margin: 0 0 8px;
+}
+
+.lobby-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.lobby-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 14px 16px;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.lobby-row:last-child {
+  border-bottom: none;
+}
+
+.lobby-row:hover {
+  background: var(--surface-hover);
+}
+
+.lobby-row:active {
+  background: var(--surface-active);
+}
+
+.lobby-row.selected {
+  background: var(--accent-soft);
+}
+
+.lobby-row-meta {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
+.lobby-row-chevron {
+  color: var(--text-faint);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+.lobby-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 16px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.lobby-back:hover {
+  color: var(--text);
+}
+
+.lobby-presets {
+  margin-bottom: 20px;
+}
+
+.lobby-preset-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 12px 16px;
+  border: none;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--accent-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.lobby-preset-row:first-child {
+  border-top: 1px solid var(--border-soft);
+}
+
+.lobby-preset-row:hover {
+  background: rgba(191, 129, 29, 0.22);
+}
+
+.lobby-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+
+.lobby-divider::before,
+.lobby-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-soft);
+}
+
+.lobby-hint {
+  font-size: 0.75rem;
+  color: var(--text-faint);
+  line-height: 1.5;
+  margin: 12px 0 0;
+}
+
+.lobby-name {
+  width: 100%;
+  padding: 10px 12px;
+  margin-top: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.875rem;
+  outline: none;
+  box-sizing: border-box;
+}
+
+.lobby-name:focus {
+  border-color: var(--accent);
+}
+
+.lobby-play {
+  width: 100%;
+  margin-top: 10px;
+  padding: 12px 16px;
+  border: none;
+  background: var(--accent);
+  color: var(--button-primary-text);
+  font: inherit;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.1s;
+}
+
+.lobby-play:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.lobby-play:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.lobby-error {
+  font-size: 0.8125rem;
+  color: var(--danger);
+  margin-top: 10px;
+}
+
+.site-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  height: 41px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  font-size: 0.8125rem;
+}
+
+.site-nav-brand {
+  font-family: var(--font-serif), "Cormorant Garamond", Georgia, serif;
+  font-weight: 600;
+  font-size: 1.125rem;
+  color: var(--text);
+  text-decoration: none;
+  letter-spacing: 0.03em;
+}
+
+.site-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.site-nav-link {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.site-nav-link:hover {
+  color: var(--text);
+}
+
+@media (max-width: 640px) {
+  .site-nav-links a:not([href="/queue"]) {
+    display: none;
+  }
 }
 
 /* ── Force dark mode for the game board ── */
@@ -158,5 +411,257 @@ input, textarea, select {
     position: static !important;
     max-height: none !important;
     flex-shrink: 0 !important;
+  }
+}
+
+/* ── House rules editor (lobby create) ── */
+.house-rules {
+  border: 1px solid var(--surface-2);
+  background: var(--surface);
+}
+
+.house-rules-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.house-rules-badge {
+  margin-left: 8px;
+  padding: 2px 6px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border: 1px solid var(--border);
+}
+
+.house-rules-body {
+  padding: 0 12px 14px;
+  border-top: 1px solid var(--surface-2);
+}
+
+.house-rules-intro {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+  margin: 12px 0 14px;
+}
+
+.house-rules-presets {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.house-rules-preset {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: border-color 0.1s, background 0.1s;
+}
+
+.house-rules-preset:hover {
+  border-color: var(--border);
+  background: var(--surface-2);
+}
+
+.house-rules-preset-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.house-rules-preset-desc {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.house-rules-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--surface-2);
+}
+
+.house-rules-row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.house-rules-row-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+
+.house-rules-row-desc {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.house-rules-cash {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.house-rules-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-end;
+  max-width: 200px;
+}
+
+.house-rules-chip {
+  padding: 3px 7px;
+  font-size: 0.625rem;
+  font-weight: 600;
+  background: var(--bg);
+  border: 1px solid var(--surface-2);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.house-rules-chip.active {
+  border-color: var(--border);
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.house-rules-cash-input {
+  width: 88px;
+  padding: 5px 8px;
+  font-size: 0.8125rem;
+  text-align: right;
+  background: var(--bg);
+  border: 1px solid var(--surface-2);
+  color: var(--text);
+  outline: none;
+}
+
+.house-rules-switch {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  padding: 0;
+  border: 1px solid var(--surface-2);
+  background: var(--bg);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.house-rules-switch.on {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+.house-rules-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  background: var(--text-muted);
+  transition: transform 0.15s, background 0.15s;
+}
+
+.house-rules-switch.on .house-rules-switch-knob {
+  transform: translateX(18px);
+  background: var(--accent);
+}
+
+.house-rules-row-stack {
+  flex-direction: column;
+  gap: 10px;
+}
+
+.house-rules-afk-policies {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.house-rules-afk-policy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 10px;
+  text-align: left;
+  background: var(--bg);
+  border: 1px solid var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  width: 100%;
+}
+
+.house-rules-afk-policy.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.house-rules-afk-policy-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.house-rules-afk-policy-desc {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+@media (max-width: 480px) {
+  .house-rules-presets {
+    grid-template-columns: 1fr;
+  }
+
+  .house-rules-row {
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .house-rules-cash {
+    align-items: flex-start;
+    width: 100%;
+  }
+
+  .house-rules-chips {
+    max-width: none;
+    justify-content: flex-start;
   }
 }

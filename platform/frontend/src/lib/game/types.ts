@@ -79,6 +79,10 @@ export interface GameState {
   format?: "ffa" | "1v1" | "2v2";
   /** seat index → team id (0 or 1) for 2v2 */
   teamBySeat?: Record<number, number>;
+  /** Active house rules for this game (snapshot). */
+  rules?: import("../rulePresets").GameRules;
+  /** Free Parking jackpot pool when freeParkingJackpot rule is on. */
+  freeParkingPool?: number;
 }
 
 export interface ActionResult {

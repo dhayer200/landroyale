@@ -19,6 +19,7 @@ const SECTIONS = [
   "Bankruptcy",
   "Winning",
   "Auctions",
+  "House Rules",
 ] as const;
 
 type Section = typeof SECTIONS[number];
@@ -231,7 +232,7 @@ export default function RulesPage() {
             <div>
               <Rule title="Property Tax (square 4)">Pay $200 to the bank.</Rule>
               <Rule title="Wealth Tax (square 38)">Pay $100 to the bank.</Rule>
-              <Rule title="Central Park (square 20)">Free Parking — nothing happens. No house-rule jackpot is used.</Rule>
+              <Rule title="Central Park (square 20)">Free Parking — nothing happens in ranked/official games. Private lobbies may enable a Free Parking jackpot (see House Rules).</Rule>
               <Rule title="Start (square 0)">Collect $200 when passing or landing on Start.</Rule>
               <Rule title="Jail / Just Visiting (square 10)">If sent to jail, you are moved to this square and must serve jail time. Otherwise you are Just Visiting — no effect.</Rule>
               <Rule title="Go To Jail (square 30)">Landing here sends you directly to Jail. You do not pass Start and do not collect $200.</Rule>
@@ -264,7 +265,26 @@ export default function RulesPage() {
               <Rule title="Open ascending">Players bid in turn. You may pass at any time. The highest bidder wins when all others have passed.</Rule>
               <Rule title="Ceiling">You should never bid above a property's true value to you. Overbidding transfers wealth to the seller (the bank). The bot, Elizabeth, computes a ceiling based on landing probability, group completion value, and blocking value.</Rule>
               <Rule title="No bids">If no player bids, the property remains unowned.</Rule>
-              <Rule title="Mandatory">Auctions are mandatory — the game triggers them automatically when a player declines a purchase. You cannot skip an auction.</Rule>
+              <Rule title="Mandatory (ranked)">In ranked queue and official-rule games, auctions are mandatory — declining a purchase always starts bidding.</Rule>
+              <Rule title="Optional (private)">Private lobbies can disable auctions so skipped properties stay unowned until someone lands there again.</Rule>
+            </div>
+          )}
+
+          {active === "House Rules" && (
+            <div>
+              <P>Ranked matchmaking always uses official tournament rules. When you create a private lobby, you can customize variants below — each is optional and designed to stay close to competitive Monopoly without breaking core balance.</P>
+              <Rule title="Starting money">Each player begins with a custom amount from $500 to $10,000 (official: $1,500). Higher starting cash speeds up early trading but lengthens games; lower cash creates tighter openings.</Rule>
+              <Rule title="Auction when skipping property">Official rules: declining an unowned property starts an auction among all players. Turn this off and the deed stays with the bank — a common casual variant that slows property turnover.</Rule>
+              <Rule title="Free Parking jackpot">Taxes, jail fines ($50 bail), and Chance/City Fund payments to the bank accumulate in a pot. Landing on Free Parking collects the entire pool. This injects mid-game liquidity but is not used in rated games.</Rule>
+              <Rule title="Double Go salary">Collect $400 instead of $200 when passing or landing on Start — a popular variant that slightly accelerates recovery from rent hits.</Rule>
+              <Rule title="One hotel per monopoly">Only one hotel per color group on the board at a time (even-building still applies). Limits runaway rent on fully developed sets and keeps late-game trades meaningful.</Rule>
+              <Rule title="AFK timer">How long a player can sit idle on their turn before action is taken (separate from the turn clock). Options: off, 1, 2, 5, or 10 minutes. Default private setting is 2 minutes.</Rule>
+              <Rule title="AFK policy — AI until return">Elizabeth plays the AFK player&apos;s turns. When they take any action again, human control is restored. Good for friends who step away briefly.</Rule>
+              <Rule title="AFK policy — Replaced by AI">The seat is permanently handed to AI for the rest of the game — the player cannot take back control. The game continues without eliminating them.</Rule>
+              <Rule title="AFK policy — Removed from game">The player is eliminated (bankrupt). Ranked queue always uses this with a 2-minute timer and a temporary queue ban.</Rule>
+              <p style={{ fontSize: 14, color: "var(--text-muted)", lineHeight: 1.7, marginTop: 8, marginBottom: 16 }}>
+                Presets bundle common combinations: <B>Quick start</B> ($2,500), <B>Free Parking jackpot</B> (pot + $400 Go), and <B>No auctions</B>. Hosts see a summary of active rules in the lobby before the game starts.
+              </p>
             </div>
           )}
         </article>

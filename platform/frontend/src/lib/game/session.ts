@@ -6,7 +6,9 @@ import { BOARD } from "./board";
 import { teamBySeatForFormat, type GameFormat } from "../teams";
 import { turnLimitMs, AFK_BAN_MS, type TimerMode } from "../timerConfig";
 import { applyAfkBan } from "../afkBan";
+import { DEFAULT_RULES, type AfkPolicy, type GameRules } from "../rulePresets";
 import type { SessionConfig } from "../sessionConfig";
+import { isRankedGameMode } from "../sessionConfig";
 
 export interface PlayerInfo {
   seatIndex: number;
@@ -23,6 +25,8 @@ export class GameSession {
   timerMode: TimerMode;
   gameFormat: GameFormat;
   isPractice: boolean;
+  isPrivate: boolean;
+  isRanked: boolean;
   userIdsBySeat: Map<number, string>;
   playerRatings: Record<number, number> = {};
   turnDeadlineAt: number | null = null;
@@ -32,6 +36,8 @@ export class GameSession {
   private afkBanTimer: ReturnType<typeof setTimeout> | null = null;
   private botAggression = 1.0;
   private aiTakeoverSeats: Set<number> = new Set();
+  /** Seats permanently replaced by AI after AFK (replace_ai policy). */
+  private afkPermanentSeats: Set<number> = new Set();
 
   constructor(
     gameId: string,
@@ -45,13 +51,16 @@ export class GameSession {
     this.gameFormat = config?.gameFormat ?? "ffa";
     this.userIdsBySeat = config?.userIdsBySeat ?? new Map();
     this.isPractice = players.some(p => p.isBot);
+    const gameMode = config?.gameMode ?? "private";
+    this.isRanked = isRankedGameMode(gameMode);
+    this.isPrivate = gameMode === "private" || gameMode === "casual";
     const teamBySeat = teamBySeatForFormat(this.gameFormat, players.length);
-    const startingCash = config?.rules?.startingCash ?? 1500;
+    const rules = config?.rules ?? DEFAULT_RULES;
     this.state = createGame(
       gameId,
       players.map(p => ({ name: p.name, seatIndex: p.seatIndex })),
       seed,
-      { format: this.gameFormat, teamBySeat, startingCash },
+      { format: this.gameFormat, teamBySeat, rules },
     );
     this.loadPlayerRatings();
   }
@@ -122,6 +131,7 @@ export class GameSession {
       timerMode: this.timerMode,
       gameFormat: this.gameFormat,
       isPractice: this.isPractice,
+      isPrivate: this.isPrivate,
       turnClock: this.turnClockPayload(),
       playerRatings: this.playerRatings,
     };
@@ -142,6 +152,21 @@ export class GameSession {
     };
   }
 
+  private gameRules(): GameRules {
+    return { ...DEFAULT_RULES, ...this.state.rules };
+  }
+
+  private effectiveAfkConfig(): { ms: number | null; policy: AfkPolicy } {
+    if (this.isRanked) {
+      return { ms: AFK_BAN_MS, policy: "kick_ban" };
+    }
+    const rules = this.gameRules();
+    return {
+      ms: rules.afkTimerMs > 0 ? rules.afkTimerMs : null,
+      policy: rules.afkPolicy,
+    };
+  }
+
   private isAutoSeat(seat: number): boolean {
     return this.botSeats.has(seat) || this.aiTakeoverSeats.has(seat);
   }
@@ -150,14 +175,35 @@ export class GameSession {
     // AI takeover toggle
     if (action === "set_ai_takeover") {
       const enabled = params.enabled as boolean;
-      if (enabled && !this.isPractice) {
-        this.sendError(seatIndex, "AI takeover is only available in bot/practice games");
+      if (enabled && !this.isPractice && !this.isPrivate) {
+        this.sendError(seatIndex, "AI takeover is only available in private or bot games");
+        return;
+      }
+      if (!enabled && this.afkPermanentSeats.has(seatIndex)) {
+        this.sendError(seatIndex, "You were replaced by AI for this game");
         return;
       }
       if (enabled) this.aiTakeoverSeats.add(seatIndex);
       else this.aiTakeoverSeats.delete(seatIndex);
       setTimeout(() => this.maybeBotTurn(), 300);
       return;
+    }
+
+    // Returning from temporary AFK AI control
+    if (
+      this.aiTakeoverSeats.has(seatIndex) &&
+      !this.afkPermanentSeats.has(seatIndex) &&
+      !this.botSeats.has(seatIndex)
+    ) {
+      this.aiTakeoverSeats.delete(seatIndex);
+      const name = this.state.players[seatIndex]?.name ?? "Player";
+      this.broadcastEvents([{
+        type: "_log",
+        seq: ++this.seq,
+        seatIndex,
+        log: [`↩ ${name} is back — human control restored`],
+        availableActions: [],
+      }]);
     }
 
     // Resign
@@ -324,7 +370,10 @@ export class GameSession {
       this.turnClockTimer = setTimeout(() => this.triggerTurnFlag(seat), limit);
     }
 
-    this.afkBanTimer = setTimeout(() => this.triggerAfkBan(seat), AFK_BAN_MS);
+    const afk = this.effectiveAfkConfig();
+    if (afk.ms !== null) {
+      this.afkBanTimer = setTimeout(() => this.triggerAfk(seat), afk.ms);
+    }
   }
 
   private triggerTurnFlag(seatIndex: number) {
@@ -333,25 +382,78 @@ export class GameSession {
     if (this.isAutoSeat(seatIndex)) return;
 
     const actions = getAvailableActions(this.state, seatIndex).map(a => a.id);
-    const auto = this.pickAfkAction(actions);
-    if (!auto) return;
-
-    const result = applyAction(this.state, seatIndex, auto.action, auto.params ?? {});
-    if (!result.ok) return;
-
-    this.state = result.state;
     const playerName = this.state.players[seatIndex]?.name ?? "Player";
-    if (result.events[0]) result.events[0].log.unshift(`⏱ ${playerName} ran out of time — auto-played`);
-    this.broadcastEvents(result.events);
+
+    if (actions.includes("roll_dice")) {
+      const result = applyAction(this.state, seatIndex, "roll_dice");
+      if (!result.ok) return;
+      this.state = result.state;
+      if (result.events[0]) result.events[0].log.unshift(`⏱ ${playerName} ran out of time — rolled`);
+      this.broadcastEvents(result.events);
+      if (this.state.isOver) {
+        this.broadcastEvents([{
+          type: "game_end", seq: 0, seatIndex: null,
+          log: [`Game over! ${this.state.players[this.state.winnerSeat!]?.name} wins!`],
+          availableActions: [], winnerSeat: this.state.winnerSeat,
+        }]);
+        this.finalizeGame();
+        return;
+      }
+      setTimeout(() => this.finishClockExpiryTurn(seatIndex), 400);
+      return;
+    }
+
+    this.finishClockExpiryTurn(seatIndex);
+  }
+
+  /** After roll (or if already post-roll): skip optional choices and end turn. */
+  private finishClockExpiryTurn(seatIndex: number) {
+    if (this.state.isOver) return;
+    if (this.activeClockSeat() !== seatIndex && this.state.currentSeat !== seatIndex) return;
+    if (this.isAutoSeat(seatIndex)) return;
+
+    const playerName = this.state.players[seatIndex]?.name ?? "Player";
+    let actions = getAvailableActions(this.state, seatIndex).map(a => a.id);
+
+    if (actions.includes("decline_property")) {
+      const r = applyAction(this.state, seatIndex, "decline_property");
+      if (r.ok) { this.state = r.state; this.broadcastEvents(r.events); }
+      actions = getAvailableActions(this.state, seatIndex).map(a => a.id);
+    }
+    if (actions.includes("auction_pass")) {
+      const r = applyAction(this.state, seatIndex, "auction_pass");
+      if (r.ok) { this.state = r.state; this.broadcastEvents(r.events); }
+      actions = getAvailableActions(this.state, seatIndex).map(a => a.id);
+    }
+    if (actions.includes("pay_bail")) {
+      const r = applyAction(this.state, seatIndex, "pay_bail");
+      if (r.ok) { this.state = r.state; this.broadcastEvents(r.events); }
+      actions = getAvailableActions(this.state, seatIndex).map(a => a.id);
+    }
+
+    if (actions.includes("end_turn")) {
+      const result = applyAction(this.state, seatIndex, "end_turn");
+      if (!result.ok) return;
+      this.state = result.state;
+      if (result.events[0]) result.events[0].log.unshift(`⏱ ${playerName} ran out of time — turn ended`);
+      this.broadcastEvents(result.events);
+    } else {
+      const fallback = this.pickAfkAction(actions);
+      if (fallback) {
+        const result = applyAction(this.state, seatIndex, fallback.action, fallback.params ?? {});
+        if (result.ok) {
+          this.state = result.state;
+          if (result.events[0]) result.events[0].log.unshift(`⏱ ${playerName} ran out of time — auto-played`);
+          this.broadcastEvents(result.events);
+        }
+      }
+    }
 
     if (this.state.isOver) {
       this.broadcastEvents([{
-        type: "game_end",
-        seq: 0,
-        seatIndex: null,
+        type: "game_end", seq: 0, seatIndex: null,
         log: [`Game over! ${this.state.players[this.state.winnerSeat!]?.name} wins!`],
-        availableActions: [],
-        winnerSeat: this.state.winnerSeat,
+        availableActions: [], winnerSeat: this.state.winnerSeat,
       }]);
       this.finalizeGame();
       return;
@@ -361,17 +463,52 @@ export class GameSession {
     this.resetTimers();
   }
 
-  private triggerAfkBan(seatIndex: number) {
+  private triggerAfk(seatIndex: number) {
     if (this.state.isOver) return;
     if (this.activeClockSeat() !== seatIndex) return;
     if (this.isAutoSeat(seatIndex)) return;
 
-    const userId = this.userIdsBySeat.get(seatIndex);
-    if (userId) {
-      applyAfkBan(userId).catch(e => console.error("[AFK] ban failed:", e));
+    const { policy, ms } = this.effectiveAfkConfig();
+    const player = this.state.players[seatIndex];
+    const name = player?.name ?? "Player";
+    const afkMinutes = Math.max(1, Math.round((ms ?? AFK_BAN_MS) / 60_000));
+
+    if (policy === "kick_ban") {
+      const userId = this.userIdsBySeat.get(seatIndex);
+      if (userId && this.isRanked) {
+        applyAfkBan(userId).catch(e => console.error("[AFK] ban failed:", e));
+      }
+      const label = this.isRanked
+        ? `was removed for being AFK (${afkMinutes} min) — queue ban applied`
+        : `was removed for being AFK (${afkMinutes} min)`;
+      this.handleResign(seatIndex, "abandoned", label);
+      return;
     }
 
-    this.handleResign(seatIndex, "abandoned", "was removed for being AFK (2 min) — queue ban applied");
+    this.aiTakeoverSeats.add(seatIndex);
+    if (policy === "replace_ai") {
+      this.afkPermanentSeats.add(seatIndex);
+    }
+
+    const logMsg = policy === "replace_ai"
+      ? `🤖 ${name} was AFK (${afkMinutes} min) — replaced by AI for the rest of the game`
+      : `🤖 ${name} was AFK (${afkMinutes} min) — AI playing until they return`;
+
+    this.broadcastEvents([{
+      type: "_log",
+      seq: ++this.seq,
+      seatIndex,
+      log: [logMsg],
+      availableActions: [],
+    }]);
+
+    setTimeout(() => this.maybeBotTurn(), 300);
+    this.resetTimers();
+  }
+
+  /** @deprecated use triggerAfk */
+  private triggerAfkBan(seatIndex: number) {
+    this.triggerAfk(seatIndex);
   }
 
   private botAuctionAction(botSeat: number) {
@@ -497,9 +634,9 @@ export class GameSession {
   private broadcastEvents(events: GameEvent[]) {
     const toWrite: GameEvent[] = [];
     for (const event of events) {
-      if (event.type === "_log") continue;
+      const isLogOnly = event.type === "_log";
       event.seq = ++this.seq;
-      toWrite.push(event);
+      if (!isLogOnly) toWrite.push(event);
 
       for (const [seat, ws] of this.clients) {
         if (ws.readyState !== 1) continue;

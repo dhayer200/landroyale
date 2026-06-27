@@ -234,6 +234,18 @@ const MIGRATIONS: { id: string; sql: string }[] = [
       CREATE INDEX IF NOT EXISTS ix_tournament_tables_round ON tournament_tables(round_id);
     `,
   },
+  {
+    id: "0012_queue_popularity",
+    sql: `
+      CREATE TABLE IF NOT EXISTS queue_popularity (
+        mode VARCHAR(16) NOT NULL,
+        timer_mode timermode NOT NULL,
+        match_count INTEGER NOT NULL DEFAULT 0,
+        updated_at TIMESTAMP DEFAULT NOW(),
+        PRIMARY KEY (mode, timer_mode)
+      );
+    `,
+  },
 ];
 
 export async function runMigrations() {

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useGameSocket } from "@/lib/useGameSocket";
 import GameBoard from "@/components/GameBoard";
 import FloatingWindow from "@/components/FloatingWindow";
+import SquareInfoBody from "@/components/SquareInfoBody";
 import TurnClock from "@/components/TurnClock";
 import Link from "next/link";
 import { teamLabel } from "@/lib/teams";
@@ -60,11 +61,16 @@ interface GameState {
   pendingPayment?: { amount: number; toSeat: number | null };
   format?: "ffa" | "1v1" | "2v2";
   teamBySeat?: Record<number, number>;
+  chanceIndex?: number;
+  communityChestIndex?: number;
+  freeParkingPool?: number;
+  rules?: import("@/lib/rulePresets").GameRules;
 }
 
 interface SessionMeta {
   timerMode?: string;
   isPractice?: boolean;
+  isPrivate?: boolean;
   turnClock?: { deadlineAt: number | null; activeSeat: number; timerMode?: string };
   playerRatings?: Record<number, number>;
 }
@@ -501,6 +507,7 @@ export default function GamePage() {
     : null;
   const inspectedMortgaged = inspectedOwner?.mortgaged.includes(selectedSquare ?? -1) ?? false;
   const inspectedHouses = inspectedOwner?.houses[selectedSquare ?? -1] ?? 0;
+  const isSpecialSquare = inspectedSq && !["property", "railroad", "utility"].includes(inspectedSq.type);
 
   // For railroad/utility: count how many the owner has
   const RR_POSITIONS = [5, 15, 25, 35];
@@ -845,6 +852,12 @@ export default function GamePage() {
               <button onClick={() => setSelectedSquare(null)} style={{ fontSize: 14, color: "rgba(255,255,255,0.25)", background: "none", border: "none", cursor: "pointer", padding: "0 2px", flexShrink: 0 }}>✕</button>
             </div>
 
+            {isSpecialSquare && inspectedSq && (
+              <div style={{ marginBottom: 10, paddingBottom: 10, borderBottom: "1px solid rgba(255,255,255,0.07)" }}>
+                <SquareInfoBody sq={inspectedSq} gameState={gs} />
+              </div>
+            )}
+
             {/* Status line: houses / hotel */}
             {inspectedOwner && !inspectedMortgaged && inspectedSq.type === "property" && (
               <div style={{ fontSize: 11, marginBottom: 8, color: "#4ade80" }}>
@@ -1042,7 +1055,7 @@ export default function GamePage() {
                   />
                   {sessionMeta.timerMode && sessionMeta.timerMode !== "none" && (
                     <span style={{ fontSize: 9, color: "rgba(255,255,255,0.25)", maxWidth: 140, textAlign: "right", lineHeight: 1.3 }}>
-                      Clock expiry auto-plays · 2 min AFK = ban
+                      Time up → auto roll &amp; end turn
                     </span>
                   )}
                 </>
@@ -1231,7 +1244,7 @@ export default function GamePage() {
                   </div>
                 </div>
                 <div style={{ borderTop: "1px solid rgba(255,255,255,0.07)", paddingTop: 4, display: "flex", flexDirection: "column", gap: 4 }}>
-                  {sessionMeta?.isPractice && (
+                  {(sessionMeta?.isPractice || sessionMeta?.isPrivate) && (
                   <button onClick={() => { setAiTakeover(v => { const next = !v; act("set_ai_takeover", { enabled: next }); return next; }); setShowDangerMenu(false); }}
                     style={{ padding: "7px 12px", borderRadius: 0, fontSize: 11, cursor: "pointer", background: aiTakeover ? "rgba(99,102,241,0.15)" : "transparent", border: "1px solid rgba(99,102,241,0.3)", color: "#a5b4fc", textAlign: "left" }}>
                     🤖 {aiTakeover ? "Disable AI takeover" : "Let AI play for me"}

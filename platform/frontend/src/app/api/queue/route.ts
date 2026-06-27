@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import pool from "@/lib/db";
 import { getOrCreateSession } from "@/lib/game/session";
 import { generateSeatSecrets, getSecretsForGame } from "@/lib/seatSecrets";
+import { RATED_RULES } from "@/lib/rulePresets";
 import { parseUserToken, upsertUserByToken } from "@/lib/userIdentity";
 import { isUserAfkBanned } from "@/lib/afkBan";
+import { recordQueueMatch } from "@/lib/queuePopularity";
 import type { GameFormat } from "@/lib/teams";
 import type { TimerMode } from "@/lib/timerConfig";
 
@@ -92,6 +94,8 @@ export async function POST(req: NextRequest) {
         timerMode,
         gameFormat,
         userIdsBySeat,
+        rules: RATED_RULES,
+        gameMode: "public",
       });
       await client.query(
         `INSERT INTO game_state_snapshots (id, game_id, turn_number, state_json, updated_at)
@@ -100,6 +104,8 @@ export async function POST(req: NextRequest) {
       );
       generateSeatSecrets(gameId, sessionPlayers.map(p => p.seatIndex));
       const seatSecrets = getSecretsForGame(gameId);
+
+      recordQueueMatch(mode, timerMode).catch(e => console.error("[queue] popularity:", e));
 
       for (let i = 0; i < players.length; i++) {
         await client.query(

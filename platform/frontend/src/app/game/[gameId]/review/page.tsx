@@ -45,7 +45,7 @@ export default function ReviewPage() {
   useEffect(() => {
     fetch(`/api/games/${gameId}/review`)
       .then(r => r.json())
-      .then(d => { if (d.error) setError(d.error); else setData(d); setLoading(false); })
+      .then(d => { if (d.error) setError(d.error); else { setData(d); setFrameIdx(0); } setLoading(false); })
       .catch(e => { setError(String(e)); setLoading(false); });
   }, [gameId]);
 
@@ -122,13 +122,23 @@ export default function ReviewPage() {
           <div style={{ marginBottom: 28 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 10 }}>
               <div style={{ fontSize: 13, fontWeight: 600 }}>{frame.label}</div>
-              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>← → to scrub · {frameIdx + 1}/{keyframes.length}</div>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
+                {keyframes.length > 1 ? "← → or drag slider · " : ""}{frameIdx + 1}/{keyframes.length}
+              </div>
             </div>
-            <input type="range" min={0} max={keyframes.length - 1} value={frameIdx}
-              onChange={e => setFrameIdx(parseInt(e.target.value, 10))}
-              style={{ width: "100%", marginBottom: 12, accentColor: "var(--accent)" }} />
+            {keyframes.length > 1 && (
+              <input
+                type="range"
+                min={0}
+                max={keyframes.length - 1}
+                step={1}
+                value={frameIdx}
+                onChange={e => setFrameIdx(parseInt(e.target.value, 10))}
+                style={{ width: "100%", marginBottom: 12, accentColor: "var(--accent)" }}
+              />
+            )}
             <div className="force-dark" style={{ maxWidth: 560, margin: "0 auto" }}>
-              <GameBoard gameState={boardState} seatIndex={0} />
+              <GameBoard key={`${frameIdx}-${frame.seq}`} gameState={boardState} seatIndex={0} />
             </div>
           </div>
         )}

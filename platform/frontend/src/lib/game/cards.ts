@@ -1,5 +1,6 @@
 import type { GameState, PlayerState, GameEvent } from "./types";
 import { nearestRailroad, nearestUtility } from "./board";
+import { goSalaryAmount, payToBank, rulesOf } from "./gameRules";
 
 export interface CardEffect {
   type: "advance" | "advance_nearest_railroad" | "advance_nearest_utility" |
@@ -94,21 +95,33 @@ export function applyCardEffect(
     case "advance": {
       const dest = ef.destination!;
       const passedGo = dest !== 0 && dest < me.position && me.position !== 0;
-      if (passedGo) { me.cash += 200; events.push(makeLogEvent(`${me.name} passed Start — collected $200`)); }
+      if (passedGo) {
+        const salary = goSalaryAmount(newState);
+        me.cash += salary;
+        events.push(makeLogEvent(`${me.name} passed Start — collected $${salary}`));
+      }
       me.position = dest;
       return { state: newState, events, advancedTo: dest };
     }
     case "advance_nearest_railroad": {
       const dest = nearestRailroad(me.position);
       const passedGo = dest < me.position;
-      if (passedGo) { me.cash += 200; events.push(makeLogEvent(`${me.name} passed Start — collected $200`)); }
+      if (passedGo) {
+        const salary = goSalaryAmount(newState);
+        me.cash += salary;
+        events.push(makeLogEvent(`${me.name} passed Start — collected $${salary}`));
+      }
       me.position = dest;
       return { state: newState, events, advancedTo: dest, doubleRailroadRent: true };
     }
     case "advance_nearest_utility": {
       const dest = nearestUtility(me.position);
       const passedGo = dest < me.position;
-      if (passedGo) { me.cash += 200; events.push(makeLogEvent(`${me.name} passed Start — collected $200`)); }
+      if (passedGo) {
+        const salary = goSalaryAmount(newState);
+        me.cash += salary;
+        events.push(makeLogEvent(`${me.name} passed Start — collected $${salary}`));
+      }
       me.position = dest;
       return { state: newState, events, advancedTo: dest, tenxUtilityRent: true };
     }
@@ -121,9 +134,13 @@ export function applyCardEffect(
     case "collect":
       me.cash += ef.amount!;
       return { state: newState, events };
-    case "pay":
-      me.cash -= Math.min(ef.amount!, me.cash);
+    case "pay": {
+      const paid = payToBank(newState, player.seatIndex, ef.amount!);
+      if (paid > 0 && rulesOf(newState).freeParkingJackpot) {
+        events.push(makeLogEvent(`${me.name} paid $${paid} to Free Parking pot`));
+      }
       return { state: newState, events };
+    }
     case "pay_per_player": {
       const others = activePlayers.filter(p => p.seatIndex !== me.seatIndex);
       for (const other of others) { const amt = Math.min(ef.amount!, me.cash); me.cash -= amt; newState.players[other.seatIndex].cash += amt; }
@@ -137,7 +154,10 @@ export function applyCardEffect(
     case "repairs": {
       let total = 0;
       for (const pos of me.properties) { const h = me.houses[pos] ?? 0; total += h === 5 ? ef.hotelCost! : h * ef.houseCost!; }
-      me.cash -= Math.min(total, me.cash);
+      const paid = payToBank(newState, player.seatIndex, total);
+      if (paid > 0 && rulesOf(newState).freeParkingJackpot) {
+        events.push(makeLogEvent(`${me.name} paid $${paid} repairs to Free Parking pot`));
+      }
       return { state: newState, events };
     }
     case "goojf":

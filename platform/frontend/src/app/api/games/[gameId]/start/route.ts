@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { getOrCreateSession } from "@/lib/game/session";
-import { parseRulesJson } from "@/lib/rulePresets";
+import { parseRulesJson, RATED_RULES } from "@/lib/rulePresets";
 import { generateSeatSecrets, getSecretsForGame } from "@/lib/seatSecrets";
 
 export async function POST(
@@ -11,8 +11,8 @@ export async function POST(
   try {
     const { gameId } = await params;
 
-    const game = await queryOne<{ id: string; status: string; rng_seed: number; timer_mode: string; format: string | null; rules_json: unknown }>(
-      "SELECT id, status, rng_seed, timer_mode, format, rules_json FROM games WHERE id = $1",
+    const game = await queryOne<{ id: string; status: string; rng_seed: number; timer_mode: string; format: string | null; rules_json: unknown; mode: string }>(
+      "SELECT id, status, rng_seed, timer_mode, format, rules_json, mode FROM games WHERE id = $1",
       [gameId],
     );
 
@@ -35,6 +35,11 @@ export async function POST(
       if (p.user_id) userIdsBySeat.set(p.seat_index, p.user_id);
     }
 
+    const gameMode = (game.mode ?? "private") as import("@/lib/sessionConfig").GameMode;
+    const rules = gameMode === "public" || gameMode.startsWith("ranked")
+      ? RATED_RULES
+      : parseRulesJson(game.rules_json);
+
     const session = getOrCreateSession(
       gameId,
       playerRows.map(p => ({
@@ -47,7 +52,8 @@ export async function POST(
         timerMode: (game.timer_mode ?? "none") as import("@/lib/timerConfig").TimerMode,
         gameFormat: (game.format ?? "ffa") as import("@/lib/teams").GameFormat,
         userIdsBySeat,
-        rules: parseRulesJson(game.rules_json),
+        rules,
+        gameMode,
       },
     );
 
