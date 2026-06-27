@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
+import { parseUserToken, upsertUserByToken } from "@/lib/userIdentity";
 
 export async function POST(
   req: NextRequest,
@@ -9,7 +10,7 @@ export async function POST(
     const { inviteCode } = await params;
     const { searchParams } = new URL(req.url);
     const displayName = searchParams.get("display_name")?.trim();
-    const userToken = req.headers.get("x-user-token")?.trim() || null;
+    const userToken = parseUserToken(req.headers.get("x-user-token"));
 
     if (!displayName) {
       return NextResponse.json({ error: "display_name is required" }, { status: 400 });
@@ -36,17 +37,9 @@ export async function POST(
     let seat = 0;
     while (takenSeats.has(seat)) seat++;
 
-    // Upsert user by token if provided
     let userId: string | null = null;
     if (userToken) {
-      const user = await queryOne<{ id: string }>(
-        `INSERT INTO users (id, user_token, display_name, created_at)
-         VALUES (gen_random_uuid(), $1, $2, NOW())
-         ON CONFLICT (user_token) DO UPDATE SET display_name = $2
-         RETURNING id`,
-        [userToken, displayName],
-      );
-      userId = user?.id ?? null;
+      userId = await upsertUserByToken(userToken, displayName);
     }
 
     const player = await queryOne<{

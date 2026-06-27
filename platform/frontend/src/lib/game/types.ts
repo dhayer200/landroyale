@@ -75,6 +75,10 @@ export interface GameState {
   pendingTrades: TradeOffer[];
   auction?: AuctionState;
   pendingPayment?: { amount: number; toSeat: number | null }; // amount owed + who gets it
+  /** ffa | 1v1 | 2v2 */
+  format?: "ffa" | "1v1" | "2v2";
+  /** seat index → team id (0 or 1) for 2v2 */
+  teamBySeat?: Record<number, number>;
 }
 
 export interface ActionResult {

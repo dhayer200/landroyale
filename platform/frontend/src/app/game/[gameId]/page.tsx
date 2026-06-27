@@ -5,6 +5,9 @@ import { useParams } from "next/navigation";
 import { useGameSocket } from "@/lib/useGameSocket";
 import GameBoard from "@/components/GameBoard";
 import FloatingWindow from "@/components/FloatingWindow";
+import TurnClock from "@/components/TurnClock";
+import Link from "next/link";
+import { teamLabel } from "@/lib/teams";
 import type { AvailableAction, GameEvent as LibGameEvent, TradeOffer, TradeAsset } from "@/lib/game/types";
 import { BOARD } from "@/lib/game/board";
 import { getTradeableProperties, tradeImpactText } from "@/lib/game/engine";
@@ -55,6 +58,15 @@ interface GameState {
   pendingTrades?: TradeOffer[];
   auction?: AuctionState;
   pendingPayment?: { amount: number; toSeat: number | null };
+  format?: "ffa" | "1v1" | "2v2";
+  teamBySeat?: Record<number, number>;
+}
+
+interface SessionMeta {
+  timerMode?: string;
+  isPractice?: boolean;
+  turnClock?: { deadlineAt: number | null; activeSeat: number; timerMode?: string };
+  playerRatings?: Record<number, number>;
 }
 
 type GameEvent = LibGameEvent & { state?: GameState };
@@ -189,6 +201,9 @@ export default function GamePage() {
   const [ledgerSeat, setLedgerSeat] = useState<number | null>(null);
   // Trade offers opened as floating windows (array of trade IDs)
   const [openTradeWindows, setOpenTradeWindows] = useState<string[]>([]);
+  const [sessionMeta, setSessionMeta] = useState<SessionMeta | null>(null);
+  const [ratingDeltas, setRatingDeltas] = useState<Record<number, { before: number; after: number }>>({});
+  const [wsConnected, setWsConnected] = useState(false);
 
   // Replay system — store every state snapshot, allow scrubbing back/forward
   const stateHistoryRef = useRef<{ state: GameState; label: string }[]>([]);
@@ -300,11 +315,18 @@ export default function GamePage() {
     if (Array.isArray(event.availableActions)) {
       setAvailableActions(event.availableActions);
     }
-    // Return to live when a new event arrives while reviewing
+
+    const ev = event as GameEvent & { sessionMeta?: SessionMeta; ratingDeltas?: Record<number, { before: number; after: number }> };
+    if (ev.sessionMeta) setSessionMeta(ev.sessionMeta);
+    if (event.type === "rating_update" && ev.ratingDeltas) setRatingDeltas(ev.ratingDeltas);
+    if (event.type === "meta_update" && ev.sessionMeta) setSessionMeta(ev.sessionMeta);
+
     setHistoryIndex(null);
   }, [seatIndex]);
 
-  const { send } = useGameSocket(gameId, seatIndex, wsVersion, handleEvent);
+  const handleConnection = useCallback((connected: boolean) => setWsConnected(connected), []);
+
+  const { send } = useGameSocket(gameId, seatIndex, wsVersion, handleEvent, handleConnection);
 
 
   // Load initial state
@@ -416,11 +438,30 @@ export default function GamePage() {
 
   if (gameState.isOver) {
     const w = gameState.players.find(p => p.seatIndex === gameState.winnerSeat);
+    const myDelta = ratingDeltas[seatIndex];
+    const teamWin = gameState.format === "2v2" && gameState.teamBySeat && gameState.winnerSeat != null
+      ? teamLabel(gameState.teamBySeat[gameState.winnerSeat])
+      : null;
     return (
-      <main className="min-h-screen flex items-center justify-center">
-        <div className="text-center space-y-4">
-          <h1 className="text-4xl font-bold">Game Over</h1>
-          <p className="text-xl text-white/60">{w?.name ?? "Unknown"} wins!</p>
+      <main className="min-h-screen flex items-center justify-center" style={{ background: "var(--bg)", color: "var(--text)" }}>
+        <div className="text-center space-y-4" style={{ maxWidth: 420, padding: 24 }}>
+          <h1 style={{ fontSize: 32, fontWeight: 800 }}>Game Over</h1>
+          <p style={{ fontSize: 18, color: "var(--text-muted)" }}>
+            {teamWin ? `${teamWin} wins!` : `${w?.name ?? "Unknown"} wins!`}
+          </p>
+          {myDelta && (
+            <p style={{ fontSize: 16, fontVariantNumeric: "tabular-nums" }}>
+              Rating {myDelta.before} → <strong>{myDelta.after}</strong>
+              <span style={{ color: myDelta.after >= myDelta.before ? "var(--success)" : "var(--danger)", marginLeft: 8 }}>
+                ({myDelta.after >= myDelta.before ? "+" : ""}{myDelta.after - myDelta.before})
+              </span>
+            </p>
+          )}
+          <div style={{ display: "flex", gap: 8, justifyContent: "center", flexWrap: "wrap", marginTop: 16 }}>
+            <Link href={`/game/${gameId}/review`} style={{ padding: "10px 16px", background: "var(--surface-2)", border: "1px solid var(--border)", color: "var(--text)", textDecoration: "none", fontSize: 13 }}>Review game</Link>
+            <Link href="/queue" style={{ padding: "10px 16px", background: "var(--accent)", color: "var(--button-primary-text)", textDecoration: "none", fontSize: 13, fontWeight: 700 }}>Play again</Link>
+            <Link href="/history" style={{ padding: "10px 16px", background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text-muted)", textDecoration: "none", fontSize: 13 }}>History</Link>
+          </div>
         </div>
       </main>
     );
@@ -489,6 +530,16 @@ export default function GamePage() {
   return (
     <main className="game-layout force-dark" style={{ display: "flex", minHeight: "100vh", gap: 10, padding: 10, alignItems: "flex-start" }}>
 
+      {!wsConnected && wsVersion > 0 && (
+        <div style={{
+          position: "fixed", top: 0, left: 0, right: 0, zIndex: 100,
+          padding: "8px 16px", background: "rgba(127,29,29,0.9)", borderBottom: "1px solid rgba(239,68,68,0.4)",
+          fontSize: 12, color: "#fca5a5", textAlign: "center",
+        }}>
+          Reconnecting to game server…
+        </div>
+      )}
+
       {/* ── Left: Leaderboard + Game Log ── */}
       <div className="game-left-sidebar" style={{ width: 220, display: "flex", flexDirection: "column", flexShrink: 0, position: "sticky", top: 10, maxHeight: "calc(100vh - 20px)" }}>
         <div style={{ flex: 1, display: "flex", flexDirection: "column", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 0, overflow: "hidden", maxHeight: "calc(100vh - 20px)" }}>
@@ -521,6 +572,14 @@ export default function GamePage() {
                           <div style={{ width: 11, height: 11, borderRadius: "50%", background: pColor, flexShrink: 0, border: p.seatIndex === gs.currentSeat ? "1.5px solid white" : "none" }} />
                           <span style={{ flex: 1, fontSize: 11, color: isMe ? "var(--fg)" : "var(--fg-muted)", fontWeight: isMe ? 600 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                             {p.name}{isMe ? " ★" : ""}
+                            {sessionMeta?.playerRatings?.[p.seatIndex] != null && (
+                              <span style={{ marginLeft: 4, fontSize: 9, color: "var(--text-faint)", fontVariantNumeric: "tabular-nums" }}>
+                                {sessionMeta.playerRatings[p.seatIndex]}
+                              </span>
+                            )}
+                            {gs.teamBySeat && gs.format === "2v2" && (
+                              <span style={{ marginLeft: 4, fontSize: 9, color: "var(--text-faint)" }}>({teamLabel(gs.teamBySeat[p.seatIndex])})</span>
+                            )}
                           </span>
                           <span style={{ fontSize: 11, color: rank === 0 ? "#fbbf24" : "var(--fg-muted)", fontVariantNumeric: "tabular-nums", flexShrink: 0 }}>${worth.toLocaleString()}</span>
                           <span style={{ fontSize: 8, color: "var(--fg-dim)", flexShrink: 0 }}>{isExpanded ? "▲" : "▼"}</span>
@@ -972,6 +1031,22 @@ export default function GamePage() {
                 ? <span style={{ fontSize: 9, fontWeight: 700, color: "#4ade80", background: "rgba(74,222,128,0.15)", padding: "2px 7px", borderRadius: 0, border: "1px solid rgba(74,222,128,0.3)", animation: "pulse 2s infinite" }}>● Your turn</span>
                 : <span style={{ fontSize: 9, color: "rgba(255,255,255,0.3)" }}>{gs.players[gs.currentSeat]?.name}&apos;s turn</span>
               }
+              {sessionMeta?.turnClock && (
+                <>
+                  <TurnClock
+                    deadlineAt={sessionMeta.turnClock.deadlineAt}
+                    timerMode={sessionMeta.timerMode ?? sessionMeta.turnClock.timerMode ?? "none"}
+                    activeSeat={sessionMeta.turnClock.activeSeat}
+                    mySeat={seatIndex}
+                    playerName={gs.players[sessionMeta.turnClock.activeSeat]?.name}
+                  />
+                  {sessionMeta.timerMode && sessionMeta.timerMode !== "none" && (
+                    <span style={{ fontSize: 9, color: "rgba(255,255,255,0.25)", maxWidth: 140, textAlign: "right", lineHeight: 1.3 }}>
+                      Clock expiry auto-plays · 2 min AFK = ban
+                    </span>
+                  )}
+                </>
+              )}
             </div>
             {gs.lastRoll && (
               <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
@@ -1156,11 +1231,12 @@ export default function GamePage() {
                   </div>
                 </div>
                 <div style={{ borderTop: "1px solid rgba(255,255,255,0.07)", paddingTop: 4, display: "flex", flexDirection: "column", gap: 4 }}>
-                  {/* AI takeover toggle */}
+                  {sessionMeta?.isPractice && (
                   <button onClick={() => { setAiTakeover(v => { const next = !v; act("set_ai_takeover", { enabled: next }); return next; }); setShowDangerMenu(false); }}
                     style={{ padding: "7px 12px", borderRadius: 0, fontSize: 11, cursor: "pointer", background: aiTakeover ? "rgba(99,102,241,0.15)" : "transparent", border: "1px solid rgba(99,102,241,0.3)", color: "#a5b4fc", textAlign: "left" }}>
                     🤖 {aiTakeover ? "Disable AI takeover" : "Let AI play for me"}
                   </button>
+                  )}
                   {!gs.players[seatIndex]?.isBankrupt && (
                     <button onClick={() => { setShowDangerMenu(false); if (confirm("Resign? You will be eliminated and assets returned to the bank.")) act("resign", {}); }}
                       style={{ padding: "7px 12px", borderRadius: 0, fontSize: 11, cursor: "pointer", background: "transparent", border: "1px solid rgba(239,68,68,0.3)", color: "rgba(239,68,68,0.7)", textAlign: "left" }}>

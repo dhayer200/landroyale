@@ -2,6 +2,28 @@
 
 Welcome to Land Royale! This guide covers the entire stack, architecture, and how to develop on this project.
 
+## SDLC (Kapare workflow)
+
+All development follows the **Kapare pipeline** in **[deep-onboarding.md](./deep-onboarding.md)** (canonical copy at `~/brain/projects/deep-onboarding.md`).
+
+| Doc | Purpose |
+|-----|---------|
+| [deep-onboarding.md](./deep-onboarding.md) | 13-step workflow, tiers T0–T4, human gates |
+| [docs/DEEP-START.md](./docs/DEEP-START.md) | Day-one commands for this repo |
+| [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) | pre-ship, branches, testing, deploy |
+| [docs/agentic/tickets/](./docs/agentic/tickets/) | Tickets (`LR-NNN`) |
+
+```bash
+cd platform/frontend
+npm run setup:hooks    # once per clone
+npm run feature -- LR-012-my-feature
+npm run dev
+npm test
+npm run pre-ship       # before PR / claiming done
+```
+
+Do **not** commit, push, or deploy unless explicitly asked.
+
 ## Project Overview
 
 **Land Royale** (landroyale.com) is a competitive online Monopoly game with AI opponent (Elizabeth). Every game is rated, with replay analysis, property trading, and full accounting ledgers.
@@ -309,17 +331,16 @@ Automatically set during `railway up`.
 
 ## Development Workflow
 
-### Making a Change
+See **[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)** for Kapare SDLC (feature branches, pre-ship, tiers, tickets).
 
-1. **Create feature branch** from `main` or current branch
-2. **Edit files** in `platform/frontend/src/` or `platform/backend/`
-3. **Test locally**:
-   - Backend: `python main.py` (port 8000)
-   - Frontend: `npm run dev` (port 3000)
-4. **Type-check**: `npx tsc --noEmit` (frontend)
-5. **Commit**: `git commit -m "describe change"` (no Co-Authored-By)
-6. **Push & create PR**
-7. **Deploy to Railway**: `railway up`
+### Making a Change (summary)
+
+1. **Create ticket** `docs/agentic/tickets/LR-NNN-short-name.md` + tier
+2. **Branch:** `cd platform/frontend && npm run feature -- LR-NNN-short-name`
+3. **Edit** `platform/frontend/src/` (live app) or `engine/` / `bot/` (Python)
+4. **Test:** `npm test` (T3+); `npm run soak` for engine rules
+5. **Verify:** `npm run pre-ship`
+6. **Commit / PR / deploy** — only when user asks
 
 ### Common Tasks
 

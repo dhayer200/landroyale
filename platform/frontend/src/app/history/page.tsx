@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import SiteHeader from "@/components/SiteHeader";
 import { PLAYER_COLORS } from "@/lib/playerColors";
 import { tokenHeaders } from "@/lib/userToken";
 
@@ -37,7 +38,9 @@ export default function HistoryPage() {
   }, []);
 
   return (
-    <main style={{ minHeight: "100vh", padding: "40px 24px", maxWidth: 740, margin: "0 auto" }}>
+    <>
+      <SiteHeader />
+      <main style={{ minHeight: "calc(100vh - 48px)", padding: "40px 24px", maxWidth: 740, margin: "0 auto" }}>
       <div style={{ marginBottom: 32 }}>
         <h1 style={{ fontSize: 26, fontWeight: 900, letterSpacing: -0.5, marginBottom: 4 }}>Game History</h1>
         <p style={{ fontSize: 13, color: "rgba(255,255,255,0.4)" }}>Your completed games</p>
@@ -96,6 +99,7 @@ export default function HistoryPage() {
         style={{ marginTop: 32, fontSize: 12, color: "rgba(255,255,255,0.4)", background: "none", border: "none", cursor: "pointer" }}>
         ← Back to home
       </button>
-    </main>
+      </main>
+    </>
   );
 }

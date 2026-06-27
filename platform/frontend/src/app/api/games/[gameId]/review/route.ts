@@ -13,6 +13,7 @@ export interface ReviewMistake {
   reason: string;
   severity: "blunder" | "mistake" | "inaccuracy";
   stateBefore: Partial<GameState>;
+  keyframeIndex?: number;
 }
 
 export async function GET(
@@ -49,6 +50,9 @@ export async function GET(
     // Walk through events and re-derive state at each human decision point
     let state = snap.state_json as GameState;
     const mistakes: ReviewMistake[] = [];
+    const keyframes: { seq: number; label: string; state: GameState }[] = [
+      { seq: 0, label: "Game start", state: structuredClone(state) as GameState },
+    ];
     const summary = { totalHumanActions: 0, blunders: 0, mistakes: 0, inaccuracies: 0 };
 
     // Action types that represent a human decision worth analyzing
@@ -123,11 +127,13 @@ export async function GET(
           recommended: recommended.action,
           reason,
           severity,
-          stateBefore: {
-            turnNumber: state.turnNumber,
-            turnPhase: state.turnPhase,
-            currentSeat: state.currentSeat,
-          },
+          stateBefore: structuredClone(state) as GameState,
+          keyframeIndex: keyframes.length,
+        });
+        keyframes.push({
+          seq: ev.sequence_number,
+          label: `${player?.name ?? "Player"} · ${actualAction}`,
+          state: structuredClone(state) as GameState,
         });
 
         if (severity === "blunder") summary.blunders++;
@@ -149,6 +155,7 @@ export async function GET(
       accuracy,
       summary,
       mistakes,
+      keyframes,
       totalEvents: events.length,
     });
   } catch (e) {

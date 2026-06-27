@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { getOrCreateSession } from "@/lib/game/session";
+import { parseRulesJson } from "@/lib/rulePresets";
 import { generateSeatSecrets, getSecretsForGame } from "@/lib/seatSecrets";
 
 export async function POST(
@@ -10,34 +11,44 @@ export async function POST(
   try {
     const { gameId } = await params;
 
-    const game = await queryOne<{ id: string; status: string; rng_seed: number }>(
-      "SELECT id, status, rng_seed FROM games WHERE id = $1",
+    const game = await queryOne<{ id: string; status: string; rng_seed: number; timer_mode: string; format: string | null; rules_json: unknown }>(
+      "SELECT id, status, rng_seed, timer_mode, format, rules_json FROM games WHERE id = $1",
       [gameId],
     );
 
     if (!game) return NextResponse.json({ error: "Game not found" }, { status: 404 });
     if (game.status !== "lobby") return NextResponse.json({ error: "Game not in lobby state" }, { status: 400 });
 
-    const players = await query<{
-      seat_index: number; display_name: string; is_bot: boolean;
+    const playerRows = await query<{
+      seat_index: number; display_name: string; is_bot: boolean; user_id: string | null;
     }>(
-      "SELECT seat_index, display_name, is_bot FROM game_players WHERE game_id = $1 ORDER BY seat_index",
+      "SELECT seat_index, display_name, is_bot, user_id FROM game_players WHERE game_id = $1 ORDER BY seat_index",
       [gameId],
     );
 
-    if (players.length < 1) {
+    if (playerRows.length < 1) {
       return NextResponse.json({ error: "No players" }, { status: 400 });
     }
 
-    // Create in-memory session
+    const userIdsBySeat = new Map<number, string>();
+    for (const p of playerRows) {
+      if (p.user_id) userIdsBySeat.set(p.seat_index, p.user_id);
+    }
+
     const session = getOrCreateSession(
       gameId,
-      players.map(p => ({
+      playerRows.map(p => ({
         seatIndex: p.seat_index,
         name: p.display_name,
         isBot: p.is_bot,
       })),
       game.rng_seed,
+      {
+        timerMode: (game.timer_mode ?? "none") as import("@/lib/timerConfig").TimerMode,
+        gameFormat: (game.format ?? "ffa") as import("@/lib/teams").GameFormat,
+        userIdsBySeat,
+        rules: parseRulesJson(game.rules_json),
+      },
     );
 
     // Update game status
@@ -55,7 +66,7 @@ export async function POST(
     );
 
     // Generate seat secrets for human players (bots don't need them)
-    const humanSeats = players.filter(p => !p.is_bot).map(p => p.seat_index);
+    const humanSeats = playerRows.filter(p => !p.is_bot).map(p => p.seat_index);
     generateSeatSecrets(gameId, humanSeats);
 
     return NextResponse.json({

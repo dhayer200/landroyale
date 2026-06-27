@@ -18,6 +18,7 @@ export async function POST(req: NextRequest) {
       max_players?: number;
       bot_count?: number;
       bot_difficulty?: string;
+      rules?: { startingCash?: number };
     };
 
     const mode = body.mode ?? "private";
@@ -25,6 +26,8 @@ export async function POST(req: NextRequest) {
     const maxPlayers = body.max_players ?? 4;
     const botCount = Math.min(body.bot_count ?? 0, maxPlayers - 1);
     const botDifficulty = body.bot_difficulty ?? "elizabeth";
+    const startingCash = body.rules?.startingCash ?? 1500;
+    const rulesJson = JSON.stringify({ startingCash });
 
     // Find a unique invite code
     let inviteCode = genInviteCode();
@@ -41,10 +44,10 @@ export async function POST(req: NextRequest) {
       id: string; mode: string; status: string; timer_mode: string;
       invite_code: string; max_players: number; created_at: string;
     }>(
-      `INSERT INTO games (id, mode, status, timer_mode, invite_code, max_players, rng_seed, created_at)
-       VALUES (gen_random_uuid(), $1, 'lobby', $2, $3, $4, $5, NOW())
+      `INSERT INTO games (id, mode, status, timer_mode, invite_code, max_players, rng_seed, rules_json, created_at)
+       VALUES (gen_random_uuid(), $1, 'lobby', $2, $3, $4, $5, $6::jsonb, NOW())
        RETURNING id, mode, status, timer_mode, invite_code, max_players, created_at`,
-      [mode, timerMode, inviteCode, maxPlayers, Math.floor(Math.random() * 1e9)],
+      [mode, timerMode, inviteCode, maxPlayers, Math.floor(Math.random() * 1e9), rulesJson],
     );
 
     if (!game) return NextResponse.json({ error: "DB error" }, { status: 500 });

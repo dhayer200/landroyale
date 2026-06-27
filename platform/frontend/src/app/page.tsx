@@ -2,8 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import ThemeToggle from "@/components/ThemeToggle";
-import AuthNav from "@/components/AuthNav";
+import SiteHeader from "@/components/SiteHeader";
 
 interface LeaderboardRow { rank: number; display_name: string; rating: number; wins: number; games_played: number }
 
@@ -17,20 +16,9 @@ export default function HomePage() {
   return (
     <main style={{ minHeight: "100vh", display: "flex", flexDirection: "column", background: "var(--bg)", color: "var(--text)" }}>
 
-      {/* Nav */}
-      <nav style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 24px", borderBottom: "1px solid var(--border)" }}>
-        <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: -0.3, fontFamily: "var(--font-sans)", color: "var(--text)" }}>Land Royale</span>
-        <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
-          <Link href="/rules"       style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>Rules</Link>
-          <Link href="/leaderboard" style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>Leaderboard</Link>
-          <Link href="/history"     style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>History</Link>
-          <Link href="/queue"       style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>Find Game</Link>
-          <AuthNav />
-          <ThemeToggle inline />
-        </div>
-      </nav>
+      <SiteHeader />
 
-      {/* Body */}
+      {/* Body — play hub uses grid below nav */}
       <div style={{ flex: 1, display: "grid", gridTemplateColumns: "1fr min(480px,100%) 220px", gap: 0, maxWidth: 1100, margin: "0 auto", width: "100%", padding: "32px 24px", alignItems: "start" }}>
 
         <div />
@@ -63,7 +51,7 @@ export default function HomePage() {
                 onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.filter = ""; }}>
                 <div style={{ fontSize: 24, marginBottom: 8 }}>🔍</div>
                 <div style={{ fontSize: 14, fontWeight: 600, color: "var(--accent)", marginBottom: 2 }}>Find Game</div>
-                <div style={{ fontSize: 11, color: "var(--accent-text)", opacity: 0.7 }}>1v1 or 4-player queue</div>
+                <div style={{ fontSize: 11, color: "var(--accent-text)", opacity: 0.7 }}>1v1 · FFA · 2v2 · clocks</div>
               </div>
             </Link>
 

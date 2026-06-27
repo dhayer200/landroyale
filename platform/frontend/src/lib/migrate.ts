@@ -166,6 +166,74 @@ const MIGRATIONS: { id: string; sql: string }[] = [
         ON CONFLICT (key) DO NOTHING;
     `,
   },
+  {
+    id: "0009_queue_user_id",
+    sql: `
+      ALTER TABLE matchmaking_queue ADD COLUMN IF NOT EXISTS user_id UUID REFERENCES users(id);
+      CREATE INDEX IF NOT EXISTS ix_matchmaking_queue_user_id ON matchmaking_queue(user_id);
+    `,
+  },
+  {
+    id: "0010_features_afk_tournament",
+    sql: `
+      ALTER TABLE users ADD COLUMN IF NOT EXISTS afk_banned_until TIMESTAMP;
+      ALTER TABLE matchmaking_queue ADD COLUMN IF NOT EXISTS timer_mode timermode DEFAULT 'none';
+      ALTER TABLE games ADD COLUMN IF NOT EXISTS format VARCHAR(16) DEFAULT 'ffa';
+      ALTER TABLE games ADD COLUMN IF NOT EXISTS tournament_id UUID;
+
+      CREATE TABLE IF NOT EXISTS tournaments (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        slug VARCHAR(64) UNIQUE NOT NULL,
+        name VARCHAR(128) NOT NULL,
+        format VARCHAR(16) NOT NULL DEFAULT 'ffa4',
+        timer_mode timermode DEFAULT 'rapid',
+        status VARCHAR(32) NOT NULL DEFAULT 'registration',
+        max_players INTEGER,
+        organizer_key VARCHAR(64),
+        starts_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT NOW()
+      );
+
+      CREATE TABLE IF NOT EXISTS tournament_entries (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        tournament_id UUID NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+        user_id UUID REFERENCES users(id),
+        display_name VARCHAR(64) NOT NULL,
+        score INTEGER DEFAULT 0,
+        eliminated BOOLEAN DEFAULT false,
+        registered_at TIMESTAMP DEFAULT NOW(),
+        UNIQUE(tournament_id, user_id)
+      );
+
+      CREATE INDEX IF NOT EXISTS ix_tournament_entries_tournament ON tournament_entries(tournament_id);
+    `,
+  },
+  {
+    id: "0011_rules_tournament_rounds",
+    sql: `
+      ALTER TABLE games ADD COLUMN IF NOT EXISTS rules_json JSONB;
+      ALTER TABLE tournaments ADD COLUMN IF NOT EXISTS current_round INTEGER DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS tournament_rounds (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        tournament_id UUID NOT NULL REFERENCES tournaments(id) ON DELETE CASCADE,
+        round_number INTEGER NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMP DEFAULT NOW(),
+        UNIQUE(tournament_id, round_number)
+      );
+
+      CREATE TABLE IF NOT EXISTS tournament_tables (
+        id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+        round_id UUID NOT NULL REFERENCES tournament_rounds(id) ON DELETE CASCADE,
+        table_number INTEGER NOT NULL,
+        game_id UUID REFERENCES games(id),
+        entry_ids UUID[] NOT NULL DEFAULT '{}'
+      );
+
+      CREATE INDEX IF NOT EXISTS ix_tournament_tables_round ON tournament_tables(round_id);
+    `,
+  },
 ];
 
 export async function runMigrations() {

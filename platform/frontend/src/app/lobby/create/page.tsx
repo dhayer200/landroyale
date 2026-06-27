@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { PLAYER_COLORS } from "@/lib/playerColors";
 import { getSavedName, saveName, tokenHeaders } from "@/lib/userToken";
+import { RULE_PRESETS } from "@/lib/rulePresets";
 
 const BOT_NAMES = ["Elizabeth", "Benjamin", "Caroline", "Morgan", "Victoria", "Theodore", "Isabelle", "Maximilian"];
 
@@ -13,6 +14,8 @@ export default function CreateLobbyPage() {
 
   const [maxPlayers, setMaxPlayers] = useState(4);
   const [botCount, setBotCount] = useState(0);
+  const [timerMode, setTimerMode] = useState<"none" | "blitz" | "rapid" | "classical">("none");
+  const [rulePreset, setRulePreset] = useState(RULE_PRESETS[0].id);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -36,10 +39,11 @@ export default function CreateLobbyPage() {
     saveName(name);
     setLoading(true); setError("");
     try {
+      const rules = RULE_PRESETS.find(p => p.id === rulePreset)?.rules ?? RULE_PRESETS[0].rules;
       const res = await fetch("/api/lobbies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "private", max_players: maxPlayers, bot_count: botCount }),
+        body: JSON.stringify({ mode: "private", max_players: maxPlayers, bot_count: botCount, timer_mode: timerMode, rules }),
       });
       if (!res.ok) throw new Error(await res.text());
       const lobby = await res.json();
@@ -92,6 +96,40 @@ export default function CreateLobbyPage() {
             />
             <div style={{ display: "flex", justifyContent: "space-between", fontSize: 10, color: "var(--border)", marginTop: 4 }}>
               <span>2</span><span>8</span>
+            </div>
+          </div>
+
+          {/* Timer */}
+          <div>
+            <label style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: 0.8, display: "block", marginBottom: 8 }}>Turn clock</label>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}>
+              {(["none", "blitz", "rapid", "classical"] as const).map(t => (
+                <button key={t} onClick={() => setTimerMode(t)} style={{
+                  padding: "9px", fontSize: 11, cursor: "pointer",
+                  background: timerMode === t ? "var(--surface-2)" : "var(--surface)",
+                  border: timerMode === t ? "1px solid var(--border)" : "1px solid var(--surface-2)",
+                  color: timerMode === t ? "var(--text)" : "rgba(255,255,255,0.4)",
+                }}>
+                  {t === "none" ? "No clock" : t === "blitz" ? "Blitz 30s" : t === "rapid" ? "Rapid 60s" : "Classical 120s"}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Rule preset */}
+          <div>
+            <label style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: 0.8, display: "block", marginBottom: 8 }}>House rules</label>
+            <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+              {RULE_PRESETS.map(p => (
+                <button key={p.id} onClick={() => setRulePreset(p.id)} style={{
+                  padding: "10px 12px", textAlign: "left", fontSize: 12, cursor: "pointer",
+                  background: rulePreset === p.id ? "var(--surface-2)" : "var(--surface)",
+                  border: rulePreset === p.id ? "1px solid var(--border)" : "1px solid var(--surface-2)",
+                  color: rulePreset === p.id ? "var(--text)" : "rgba(255,255,255,0.5)",
+                }}>
+                  {p.label}
+                </button>
+              ))}
             </div>
           </div>
 

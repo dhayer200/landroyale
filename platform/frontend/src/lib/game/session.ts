@@ -3,6 +3,10 @@ import type { GameState, GameEvent } from "./types";
 import { createGame, applyAction, getAvailableActions, evaluateTradeForBot } from "./engine";
 import { chooseBotAction, findBotTradeOffer } from "./bot";
 import { BOARD } from "./board";
+import { teamBySeatForFormat, type GameFormat } from "../teams";
+import { turnLimitMs, AFK_BAN_MS, type TimerMode } from "../timerConfig";
+import { applyAfkBan } from "../afkBan";
+import type { SessionConfig } from "../sessionConfig";
 
 export interface PlayerInfo {
   seatIndex: number;
@@ -10,29 +14,75 @@ export interface PlayerInfo {
   isBot: boolean;
 }
 
-const AFK_TIMEOUT_CONNECTED = 300_000; // 5 min if tab is open
-const AFK_TIMEOUT_DISCONNECTED = 60_000; // 1 min if tab is closed
-const AFK_RESIGN_AFTER = 3;             // auto-resign after 3 consecutive AFK turns
+export type { SessionConfig };
 
 export class GameSession {
   gameId: string;
   state: GameState;
   botSeats: Set<number>;
+  timerMode: TimerMode;
+  gameFormat: GameFormat;
+  isPractice: boolean;
+  userIdsBySeat: Map<number, string>;
+  playerRatings: Record<number, number> = {};
+  turnDeadlineAt: number | null = null;
   private clients: Map<number, WebSocket> = new Map();
   private seq = 0;
-  private afkTimer: ReturnType<typeof setTimeout> | null = null;
-  private afkStreak: Map<number, number> = new Map();
+  private turnClockTimer: ReturnType<typeof setTimeout> | null = null;
+  private afkBanTimer: ReturnType<typeof setTimeout> | null = null;
   private botAggression = 1.0;
-  private aiTakeoverSeats: Set<number> = new Set(); // human seats where AI is playing
+  private aiTakeoverSeats: Set<number> = new Set();
 
-  constructor(gameId: string, players: PlayerInfo[], seed?: number) {
+  constructor(
+    gameId: string,
+    players: PlayerInfo[],
+    seed?: number,
+    config?: Partial<SessionConfig>,
+  ) {
     this.gameId = gameId;
     this.botSeats = new Set(players.filter(p => p.isBot).map(p => p.seatIndex));
+    this.timerMode = config?.timerMode ?? "none";
+    this.gameFormat = config?.gameFormat ?? "ffa";
+    this.userIdsBySeat = config?.userIdsBySeat ?? new Map();
+    this.isPractice = players.some(p => p.isBot);
+    const teamBySeat = teamBySeatForFormat(this.gameFormat, players.length);
+    const startingCash = config?.rules?.startingCash ?? 1500;
     this.state = createGame(
       gameId,
       players.map(p => ({ name: p.name, seatIndex: p.seatIndex })),
       seed,
+      { format: this.gameFormat, teamBySeat, startingCash },
     );
+    this.loadPlayerRatings();
+  }
+
+  private loadPlayerRatings() {
+    if (this.userIdsBySeat.size === 0) return;
+    (async () => {
+      try {
+        const { loadRatingsBySeat } = await import("../playerRatings");
+        this.playerRatings = await loadRatingsBySeat(this.userIdsBySeat);
+        this.broadcastMetaUpdate();
+      } catch (e) {
+        console.error("[Session] load ratings:", e);
+      }
+    })();
+  }
+
+  private broadcastMetaUpdate() {
+    const meta = this.sessionMeta();
+    for (const [seat, ws] of this.clients) {
+      if (ws.readyState !== 1) continue;
+      ws.send(JSON.stringify({
+        type: "meta_update",
+        seq: this.seq,
+        seatIndex: null,
+        log: [],
+        availableActions: getAvailableActions(this.state, seat),
+        state: this.state,
+        sessionMeta: meta,
+      }));
+    }
   }
 
   connect(seatIndex: number, ws: WebSocket) {
@@ -60,17 +110,50 @@ export class GameSession {
       log: [],
       availableActions: getAvailableActions(this.state, seatIndex),
       state: this.state,
+      sessionMeta: this.sessionMeta(),
     });
 
-    // If it's a bot's turn right after connect, kick off bot turns
     this.maybeBotTurn();
-    this.resetAfkTimer();
+    this.resetTimers();
+  }
+
+  private sessionMeta() {
+    return {
+      timerMode: this.timerMode,
+      gameFormat: this.gameFormat,
+      isPractice: this.isPractice,
+      turnClock: this.turnClockPayload(),
+      playerRatings: this.playerRatings,
+    };
+  }
+
+  private activeClockSeat(): number {
+    if (this.state.turnPhase === "auction" && this.state.auction) {
+      return this.state.auction.activeSeat;
+    }
+    return this.state.currentSeat;
+  }
+
+  private turnClockPayload() {
+    return {
+      timerMode: this.timerMode,
+      deadlineAt: this.turnDeadlineAt,
+      activeSeat: this.activeClockSeat(),
+    };
+  }
+
+  private isAutoSeat(seat: number): boolean {
+    return this.botSeats.has(seat) || this.aiTakeoverSeats.has(seat);
   }
 
   handleAction(seatIndex: number, action: string, params: Record<string, unknown>) {
     // AI takeover toggle
     if (action === "set_ai_takeover") {
       const enabled = params.enabled as boolean;
+      if (enabled && !this.isPractice) {
+        this.sendError(seatIndex, "AI takeover is only available in bot/practice games");
+        return;
+      }
       if (enabled) this.aiTakeoverSeats.add(seatIndex);
       else this.aiTakeoverSeats.delete(seatIndex);
       setTimeout(() => this.maybeBotTurn(), 300);
@@ -108,10 +191,9 @@ export class GameSession {
       return;
     }
 
-    this.afkStreak.set(seatIndex, 0); // reset AFK streak on any successful action
     this.state = result.state;
     this.broadcastEvents(result.events);
-    this.resetAfkTimer();
+    this.resetTimers();
 
     // Check for game over
     if (this.state.isOver) {
@@ -131,7 +213,7 @@ export class GameSession {
     if (action === "trade_create") {
       const trade = this.state.pendingTrades.find(t => t.status === "pending" && t.fromSeat === seatIndex);
       if (trade) {
-        if (this.botSeats.has(trade.toSeat)) {
+        if (this.isAutoSeat(trade.toSeat)) {
           setTimeout(() => this.botRespondToTrade(trade.id, trade.toSeat), 1500);
         } else {
           // Auto-expire human trades after 60 seconds
@@ -186,7 +268,7 @@ export class GameSession {
           this.broadcastEvents(tradeResult.events);
           // If recipient is another bot, auto-respond after delay
           const newTrade = this.state.pendingTrades.find(t => t.fromSeat === currentSeat && t.status === "pending");
-          if (newTrade && this.botSeats.has(newTrade.toSeat)) {
+          if (newTrade && this.isAutoSeat(newTrade.toSeat)) {
             setTimeout(() => this.botRespondToTrade(newTrade.id, newTrade.toSeat), 1200);
           }
           // Continue bot turn after trade
@@ -220,7 +302,76 @@ export class GameSession {
 
     // Continue bot chain with delay for readable game log
     const delay = action.action === "end_turn" ? 400 : 150;
-    setTimeout(() => { this.maybeBotTurn(); this.resetAfkTimer(); }, delay);
+    setTimeout(() => { this.maybeBotTurn(); this.resetTimers(); }, delay);
+  }
+
+  private resetTimers() {
+    if (this.turnClockTimer) clearTimeout(this.turnClockTimer);
+    if (this.afkBanTimer) clearTimeout(this.afkBanTimer);
+    this.turnClockTimer = null;
+    this.afkBanTimer = null;
+    this.turnDeadlineAt = null;
+
+    if (this.state.isOver) return;
+
+    const seat = this.activeClockSeat();
+    const player = this.state.players[seat];
+    if (!player || player.isBankrupt || this.isAutoSeat(seat)) return;
+
+    const limit = turnLimitMs(this.timerMode);
+    if (limit !== null) {
+      this.turnDeadlineAt = Date.now() + limit;
+      this.turnClockTimer = setTimeout(() => this.triggerTurnFlag(seat), limit);
+    }
+
+    this.afkBanTimer = setTimeout(() => this.triggerAfkBan(seat), AFK_BAN_MS);
+  }
+
+  private triggerTurnFlag(seatIndex: number) {
+    if (this.state.isOver) return;
+    if (this.activeClockSeat() !== seatIndex) return;
+    if (this.isAutoSeat(seatIndex)) return;
+
+    const actions = getAvailableActions(this.state, seatIndex).map(a => a.id);
+    const auto = this.pickAfkAction(actions);
+    if (!auto) return;
+
+    const result = applyAction(this.state, seatIndex, auto.action, auto.params ?? {});
+    if (!result.ok) return;
+
+    this.state = result.state;
+    const playerName = this.state.players[seatIndex]?.name ?? "Player";
+    if (result.events[0]) result.events[0].log.unshift(`⏱ ${playerName} ran out of time — auto-played`);
+    this.broadcastEvents(result.events);
+
+    if (this.state.isOver) {
+      this.broadcastEvents([{
+        type: "game_end",
+        seq: 0,
+        seatIndex: null,
+        log: [`Game over! ${this.state.players[this.state.winnerSeat!]?.name} wins!`],
+        availableActions: [],
+        winnerSeat: this.state.winnerSeat,
+      }]);
+      this.finalizeGame();
+      return;
+    }
+
+    setTimeout(() => this.maybeBotTurn(), 300);
+    this.resetTimers();
+  }
+
+  private triggerAfkBan(seatIndex: number) {
+    if (this.state.isOver) return;
+    if (this.activeClockSeat() !== seatIndex) return;
+    if (this.isAutoSeat(seatIndex)) return;
+
+    const userId = this.userIdsBySeat.get(seatIndex);
+    if (userId) {
+      applyAfkBan(userId).catch(e => console.error("[AFK] ban failed:", e));
+    }
+
+    this.handleResign(seatIndex, "abandoned", "was removed for being AFK (2 min) — queue ban applied");
   }
 
   private botAuctionAction(botSeat: number) {
@@ -289,45 +440,6 @@ export class GameSession {
     this.broadcastEvents(result.events);
   }
 
-  private resetAfkTimer() {
-    if (this.afkTimer) clearTimeout(this.afkTimer);
-    if (this.state.isOver) return;
-
-    const currentSeat = this.state.currentSeat;
-    if (this.botSeats.has(currentSeat)) return;
-    if (this.state.players[currentSeat]?.isBankrupt) return;
-
-    const timeout = this.clients.has(currentSeat) ? AFK_TIMEOUT_CONNECTED : AFK_TIMEOUT_DISCONNECTED;
-    this.afkTimer = setTimeout(() => this.triggerAfkAction(currentSeat), timeout);
-  }
-
-  private triggerAfkAction(seatIndex: number) {
-    if (this.state.isOver) return;
-    if (this.state.players[seatIndex]?.isBankrupt) return;
-
-    const streak = (this.afkStreak.get(seatIndex) ?? 0) + 1;
-    this.afkStreak.set(seatIndex, streak);
-
-    if (streak >= AFK_RESIGN_AFTER) {
-      this.handleResign(seatIndex, "abandoned");
-      return;
-    }
-
-    const actions = getAvailableActions(this.state, seatIndex).map(a => a.id);
-    const auto = this.pickAfkAction(actions);
-    if (!auto) return;
-
-    const result = applyAction(this.state, seatIndex, auto.action, auto.params ?? {});
-    if (!result.ok) return;
-
-    this.state = result.state;
-    const playerName = this.state.players[seatIndex]?.name ?? "Player";
-    if (result.events[0]) result.events[0].log.unshift(`⏱ ${playerName} was AFK — auto-played`);
-    this.broadcastEvents(result.events);
-    setTimeout(() => this.maybeBotTurn(), 300);
-    this.resetAfkTimer();
-  }
-
   private pickAfkAction(actions: string[]): { action: string; params?: Record<string, unknown> } | null {
     if (actions.includes("roll_dice"))        return { action: "roll_dice" };
     if (actions.includes("end_turn"))         return { action: "end_turn" };
@@ -338,17 +450,18 @@ export class GameSession {
     return null;
   }
 
-  private handleResign(seatIndex: number, reason: "resigned" | "abandoned") {
+  private handleResign(seatIndex: number, reason: "resigned" | "abandoned", labelOverride?: string) {
     const player = this.state.players[seatIndex];
     if (!player || player.isBankrupt) return;
 
-    if (this.afkTimer) { clearTimeout(this.afkTimer); this.afkTimer = null; }
+    if (this.turnClockTimer) { clearTimeout(this.turnClockTimer); this.turnClockTimer = null; }
+    if (this.afkBanTimer) { clearTimeout(this.afkBanTimer); this.afkBanTimer = null; }
 
     const result = applyAction(this.state, seatIndex, "declare_bankruptcy", {});
     if (!result.ok) return;
 
     this.state = result.state;
-    const label = reason === "resigned" ? "resigned" : "was removed for being AFK";
+    const label = labelOverride ?? (reason === "resigned" ? "resigned" : "was removed for being AFK");
     if (result.events[0]) result.events[0].log.unshift(`🏳 ${player.name} ${label}`);
     this.broadcastEvents(result.events);
 
@@ -366,7 +479,19 @@ export class GameSession {
     }
 
     setTimeout(() => this.maybeBotTurn(), 300);
-    this.resetAfkTimer();
+    this.resetTimers();
+  }
+
+  private broadcastToAll(payload: Record<string, unknown>) {
+    for (const [seat, ws] of this.clients) {
+      if (ws.readyState !== 1) continue;
+      ws.send(JSON.stringify({
+        ...payload,
+        state: this.state,
+        availableActions: getAvailableActions(this.state, seat),
+        sessionMeta: this.sessionMeta(),
+      }));
+    }
   }
 
   private broadcastEvents(events: GameEvent[]) {
@@ -380,8 +505,9 @@ export class GameSession {
         if (ws.readyState !== 1) continue;
         const payload: GameEvent = {
           ...event,
-          state: this.state,          // always send authoritative state
+          state: this.state,
           availableActions: getAvailableActions(this.state, seat),
+          sessionMeta: this.sessionMeta(),
         };
         ws.send(JSON.stringify(payload));
       }
@@ -427,13 +553,17 @@ export class GameSession {
         const humanCount = all.filter(p => !this.botSeats.has(p.seatIndex)).length;
         const isAllBots = humanCount <= 1; // solo vs bots doesn't count for ratings
 
+        const ratingMode = this.gameFormat === "1v1" ? "1v1" : this.gameFormat === "2v2" ? "2v2" : "ffa";
+
         const rows = isAllBots ? { rows: [] } : await pool.query(
           `SELECT gp.seat_index, gp.user_id, r.rating, r.rd, r.volatility, r.games_played, r.wins
            FROM game_players gp
-           LEFT JOIN ratings r ON r.user_id = gp.user_id AND r.mode = 'ffa'
+           LEFT JOIN ratings r ON r.user_id = gp.user_id AND r.mode = $2
            WHERE gp.game_id = $1 AND gp.is_bot = false AND gp.user_id IS NOT NULL`,
-          [this.gameId],
+          [this.gameId, ratingMode],
         );
+
+        const ratingDeltas: Record<number, { before: number; after: number }> = {};
 
         if (!isAllBots && rows.rows.length >= 2) {
           const players = rows.rows.map((r: Record<string, unknown>) => ({
@@ -455,14 +585,28 @@ export class GameSession {
             const p = players[i];
             const u = updated[i];
             const isWinner = p.seatIndex === this.state.winnerSeat;
+            ratingDeltas[p.seatIndex] = {
+              before: Math.round(p.current.rating),
+              after: Math.round(u.rating),
+            };
             await pool.query(
               `INSERT INTO ratings (id, user_id, mode, rating, rd, volatility, games_played, wins, updated_at)
-               VALUES (gen_random_uuid(), $1, 'ffa', $2, $3, $4, $5, $6, NOW())
+               VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, NOW())
                ON CONFLICT (user_id, mode) DO UPDATE
-               SET rating = $2, rd = $3, volatility = $4, games_played = $5, wins = $6, updated_at = NOW()`,
-              [p.userId, u.rating, u.rd, u.volatility, p.gamesPlayed + 1, p.wins + (isWinner ? 1 : 0)],
+               SET rating = $3, rd = $4, volatility = $5, games_played = $6, wins = $7, updated_at = NOW()`,
+              [p.userId, ratingMode, u.rating, u.rd, u.volatility, p.gamesPlayed + 1, p.wins + (isWinner ? 1 : 0)],
             );
           }
+
+          this.broadcastToAll({
+            type: "rating_update",
+            seq: ++this.seq,
+            seatIndex: null,
+            log: [],
+            availableActions: [],
+            ratingDeltas,
+            ratingMode,
+          });
         }
         // Pseudo-learning: adjust bot aggression based on outcome
         // Bot wins → more aggressive next time, bot loses early → more cautious
@@ -553,8 +697,8 @@ export const sessions: Map<string, GameSession> = global.__landroyale_sessions;
 
 export async function restoreSessionFromDB(gameId: string): Promise<GameSession | null> {
   try {
-    // Dynamic import avoids circular deps with Next.js module system
     const { query, queryOne } = await import("../db");
+    const { loadSessionConfig } = await import("../sessionConfig");
 
     const game = await queryOne<{ status: string }>(
       "SELECT status FROM games WHERE id = $1", [gameId],
@@ -572,11 +716,12 @@ export async function restoreSessionFromDB(gameId: string): Promise<GameSession 
     );
     if (!snap) return null;
 
+    const config = await loadSessionConfig(gameId);
     const session = new GameSession(gameId, players.map(p => ({
       seatIndex: p.seat_index,
       name: p.display_name,
       isBot: p.is_bot,
-    })));
+    })), undefined, config);
     session.state = snap.state_json as import("./types").GameState;
 
     // Restore seq counter so we never re-use sequence numbers after restart
@@ -602,9 +747,10 @@ export function getOrCreateSession(
   gameId: string,
   players: PlayerInfo[],
   seed?: number,
+  config?: Partial<SessionConfig>,
 ): GameSession {
   if (!sessions.has(gameId)) {
-    sessions.set(gameId, new GameSession(gameId, players, seed));
+    sessions.set(gameId, new GameSession(gameId, players, seed, config));
   }
   return sessions.get(gameId)!;
 }

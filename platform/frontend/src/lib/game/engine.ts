@@ -3,6 +3,7 @@ import { BOARD, COLOR_GROUPS, RAILROAD_POSITIONS, UTILITY_POSITIONS, colorGroupO
 import {
   CHANCE_CARDS, COMMUNITY_CHEST_CARDS, shuffleDeck, applyCardEffect,
 } from "./cards";
+import { partnerSeat, type GameFormat } from "../teams";
 
 // ─── Factory ─────────────────────────────────────────────────────────────────
 
@@ -26,9 +27,11 @@ export function createGame(
   gameId: string,
   players: Array<{ name: string; seatIndex: number }>,
   seed?: number,
+  opts?: { format?: GameFormat; teamBySeat?: Record<number, number>; startingCash?: number },
 ): GameState {
   const rngSeed = seed ?? Math.floor(Math.random() * 0xFFFFFFFF);
   const turnOrder = seededShuffle(players.map(p => p.seatIndex), rngSeed);
+  const startingCash = opts?.startingCash ?? 1500;
   return {
     gameId,
     turnNumber: 0,
@@ -36,10 +39,12 @@ export function createGame(
     turnOrder,
     turnPhase: "pre_roll",
     gamePhase: "acquisition",
+    format: opts?.format ?? "ffa",
+    teamBySeat: opts?.teamBySeat,
     players: players.map(p => ({
       seatIndex: p.seatIndex,
       name: p.name,
-      cash: 1500,
+      cash: startingCash,
       position: 0,
       inJail: false,
       jailTurns: 0,
@@ -927,6 +932,22 @@ function computeNetWorth(player: PlayerState): number {
 // ─── Game Over Check ──────────────────────────────────────────────────────────
 
 function checkGameOver(state: GameState): void {
+  if (state.format === "2v2" && state.teamBySeat) {
+    const teamsAlive = [0, 1].filter(team =>
+      state.players.some(p => !p.isBankrupt && state.teamBySeat![p.seatIndex] === team),
+    );
+    if (teamsAlive.length === 1) {
+      const winTeam = teamsAlive[0];
+      const winner = state.players.find(p => !p.isBankrupt && state.teamBySeat![p.seatIndex] === winTeam);
+      if (winner) {
+        state.isOver = true;
+        state.winnerSeat = winner.seatIndex;
+        state.gamePhase = "over";
+      }
+    }
+    return;
+  }
+
   const active = state.players.filter(p => !p.isBankrupt);
   if (active.length === 1) {
     state.isOver = true;
@@ -1135,17 +1156,29 @@ function doDeclare(state: GameState, seatIndex: number): ActionResult {
   const player = newState.players[seatIndex];
   const payment = newState.pendingPayment;
 
-  // Liquidate everything: return properties and cash to bank/creditor
-  if (payment?.toSeat !== null && payment?.toSeat !== undefined) {
-    const creditor = newState.players[payment.toSeat];
-    // Transfer all cash to creditor
-    creditor.cash += player.cash;
-    // Transfer all properties
+  const partner = partnerSeat(newState.teamBySeat, newState.players, seatIndex);
+  const creditorSeat = payment?.toSeat ?? null;
+  const transferSeat =
+    partner !== null && (creditorSeat === null || newState.teamBySeat?.[creditorSeat] === newState.teamBySeat?.[seatIndex])
+      ? partner
+      : creditorSeat;
+
+  if (transferSeat !== null && transferSeat !== undefined) {
+    const recipient = newState.players[transferSeat];
+    recipient.cash += player.cash;
     for (const pos of player.properties) {
-      creditor.properties.push(pos);
-      newState.ownership[pos] = payment.toSeat;
+      recipient.properties.push(pos);
+      newState.ownership[pos] = transferSeat;
+      const houses = player.houses[pos] ?? 0;
+      if (houses > 0) {
+        recipient.houses[pos] = (recipient.houses[pos] ?? 0) + houses;
+        player.houses[pos] = 0;
+      }
     }
-    creditor.goojfCards += player.goojfCards;
+    recipient.goojfCards += player.goojfCards;
+    if (partner === transferSeat && partner !== seatIndex) {
+      // partnership transfer logged below
+    }
   }
 
   player.cash = 0;
@@ -1158,7 +1191,9 @@ function doDeclare(state: GameState, seatIndex: number): ActionResult {
   newState.turnPhase = "post_roll";
 
   const events: GameEvent[] = [makeEvent("bankruptcy", seatIndex, [
-    `${player.name} declared bankruptcy and is out of the game!`,
+    partner !== null && transferSeat === partner
+      ? `${player.name} declared bankruptcy — assets transferred to ${newState.players[partner]?.name}!`
+      : `${player.name} declared bankruptcy and is out of the game!`,
   ], {})];
 
   checkGameOver(newState);

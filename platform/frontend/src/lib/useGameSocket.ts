@@ -24,6 +24,7 @@ export function useGameSocket(
   seatIndex: number,
   wsVersion: number,
   onEvent: (event: GameEvent) => void,
+  onConnectionChange?: (connected: boolean) => void,
 ) {
   const wsRef = useRef<WebSocket | null>(null);
   const onEventRef = useRef(onEvent);
@@ -44,7 +45,10 @@ export function useGameSocket(
       const ws = new WebSocket(url);
       wsRef.current = ws;
 
-      ws.onopen = () => console.log(`[WS] open seat=${seatIndex}`);
+      ws.onopen = () => {
+        console.log(`[WS] open seat=${seatIndex}`);
+        onConnectionChange?.(true);
+      };
       ws.onmessage = (e) => {
         try {
           const event = JSON.parse(e.data) as GameEvent;
@@ -55,6 +59,7 @@ export function useGameSocket(
       ws.onerror = (e) => console.error(`[WS] error`, e);
       ws.onclose = (e) => {
         console.log(`[WS] closed code=${e.code} reason=${e.reason}`);
+        onConnectionChange?.(false);
         if (!dead && e.code !== 1000 && e.code !== 1008) {
           setTimeout(connect, 2000);
         }
@@ -67,7 +72,7 @@ export function useGameSocket(
       dead = true;
       if (wsRef.current) { wsRef.current.onclose = null; wsRef.current.close(1000); }
     };
-  }, [gameId, seatIndex, wsVersion]); // wsVersion bump forces reconnect after secret is stored
+  }, [gameId, seatIndex, wsVersion, onConnectionChange]);
 
   const send = useCallback((action: string, params: Record<string, unknown> = {}) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {

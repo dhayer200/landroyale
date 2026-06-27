@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import SiteHeader from "@/components/SiteHeader";
 import { useRouter } from "next/navigation";
 
 interface LeaderboardRow {
@@ -26,7 +27,9 @@ export default function LeaderboardPage() {
   const medal = (rank: number) => rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : null;
 
   return (
-    <main style={{ minHeight: "100vh", padding: "40px 24px", maxWidth: 640, margin: "0 auto" }}>
+    <>
+      <SiteHeader />
+      <main style={{ minHeight: "calc(100vh - 48px)", padding: "40px 24px", maxWidth: 640, margin: "0 auto" }}>
       <div style={{ marginBottom: 32 }}>
         <h1 style={{ fontSize: 26, fontWeight: 900, letterSpacing: -0.5, marginBottom: 4 }}>Leaderboard</h1>
         <p style={{ fontSize: 13, color: "rgba(255,255,255,0.4)" }}>All games count — every win moves you up.</p>
@@ -81,6 +84,7 @@ export default function LeaderboardPage() {
         style={{ marginTop: 32, fontSize: 12, color: "rgba(255,255,255,0.4)", background: "none", border: "none", cursor: "pointer" }}>
         ← Back to home
       </button>
-    </main>
+      </main>
+    </>
   );
 }

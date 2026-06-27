@@ -9,7 +9,14 @@
     "start:next": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "soak": "tsx scripts/soak.ts"
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "soak": "tsx scripts/soak.ts",
+    "pre-ship": "bash scripts/pre-ship.sh",
+    "health": "bash scripts/health-check.sh",
+    "feature": "bash scripts/new-feature.sh",
+    "open-pr": "bash scripts/open-pr.sh",
+    "setup:hooks": "bash scripts/install-git-hooks.sh"
   },
   "dependencies": {
     "@clerk/nextjs": "^6.39.5",
@@ -37,6 +44,7 @@
     "eslint": "^9",
     "eslint-config-next": "15.1.0",
     "postcss": "^8",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4.1.9"
   }
 }

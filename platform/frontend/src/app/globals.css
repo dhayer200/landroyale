@@ -9,27 +9,27 @@
 
 /* ── Dark mode (default) ── */
 :root {
-  --bg:              #0d0f14;
-  --surface:         #141720;
-  --surface-2:       #1a1d28;
-  --surface-3:       #20243200;
-  --border:          #272b3a;
-  --border-soft:     #1e2130;
-  --text:            #e2e5f0;
-  --text-muted:      #8891aa;
-  --text-faint:      #525a72;
+  --bg:              #262421;
+  --surface:         #2e2b28;
+  --surface-2:       #363330;
+  --surface-3:       #403c38;
+  --border:          #4a4541;
+  --border-soft:     #3a3632;
+  --text:            #eceae6;
+  --text-muted:      #b8b0a8;
+  --text-faint:      #8a827a;
 
-  --accent:          #6366f1;
-  --accent-hover:    #7577f3;
-  --accent-soft:     rgba(99, 102, 241, 0.12);
-  --accent-text:     #818cf8;
+  --accent:          #bf811d;
+  --accent-hover:    #d4922a;
+  --accent-soft:     rgba(191, 129, 29, 0.15);
+  --accent-text:     #e8b84a;
 
   --danger:          #ef4444;
   --warning:         #f59e0b;
   --info:            #3b82f6;
   --success:         #22c55e;
 
-  --button-primary-bg:   #6366f1;
+  --button-primary-bg:   #bf811d;
   --button-primary-text: #ffffff;
   --panel-shadow:    rgba(0, 0, 0, 0.5);
 
