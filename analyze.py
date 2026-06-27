@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MonopolyIQ Analysis Runner.
+Land Royale Analysis Runner.
 
 Runs all math modules, prints results, and optionally saves plots.
 
@@ -172,7 +172,7 @@ def save_plots() -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="MonopolyIQ Analysis Runner")
+    parser = argparse.ArgumentParser(description="Land Royale Analysis Runner")
     parser.add_argument("--markov",    action="store_true", help="Markov chain analysis")
     parser.add_argument("--roi",       action="store_true", help="ROI analysis")
     parser.add_argument("--portfolio", action="store_true", help="Portfolio analysis")

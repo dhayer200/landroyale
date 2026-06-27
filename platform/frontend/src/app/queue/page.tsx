@@ -37,7 +37,7 @@ export default function QueuePage() {
     });
     const data = await res.json();
 
-    if (data.status === "matched") { handleMatched(data); return; }
+    if (data.status === "matched") { handleMatched({ ...data, entry_id: data.entry_id }); return; }
 
     setEntryId(data.entry_id);
     setQueueSize(data.queue_size ?? 1);
@@ -49,7 +49,7 @@ export default function QueuePage() {
         setQueueSize(d.queue_size ?? 1);
       } else if (d.status === "matched") {
         clearInterval(pollRef.current!);
-        handleMatched(d);
+        handleMatched({ ...d, entry_id: entryId ?? data.entry_id });
       } else if (d.status === "expired") {
         clearInterval(pollRef.current!);
         setState("idle");
@@ -58,10 +58,11 @@ export default function QueuePage() {
     }, 2000);
   }
 
-  function handleMatched(data: { game_id: string; seat_index: number; secret?: string }) {
+  function handleMatched(data: { game_id: string; seat_index: number; secret?: string; entry_id?: string }) {
     setState("matched");
     if (data.secret) storeSeatSecret(data.game_id, data.seat_index, data.secret);
     sessionStorage.setItem("lr_seat", String(data.seat_index));
+    if (data.entry_id) sessionStorage.setItem("lr_queue_entry", data.entry_id);
     setTimeout(() => router.push(`/game/${data.game_id}`), 800);
   }
 

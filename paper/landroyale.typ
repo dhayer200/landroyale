@@ -1,4 +1,4 @@
-#set document(title: "Monopoly Theory", author: "MonopolyIQ")
+#set document(title: "Monopoly Theory", author: "Land Royale")
 #set page(margin: (x: 1.2in, y: 1in))
 #set text(font: "New Computer Modern", size: 11pt)
 #set heading(numbering: "1.")
@@ -17,7 +17,7 @@
   #v(0.3em)
   #text(size: 13pt)[A Mathematical Framework for Optimal Board Game Strategy] \
   #v(0.5em)
-  #text(size: 10pt, fill: gray)[MonopolyIQ Research · 2026]
+  #text(size: 10pt, fill: gray)[Land Royale Research · 2026]
 ]
 
 #v(1em)
@@ -499,7 +499,7 @@ formula-based agent outperforms heuristic play without any search or learning.
 *Future work.* The natural extension is a Monte Carlo / expectimax search agent
 (Elizabeth v2) that uses the formula-based evaluation function as a leaf scorer,
 enabling shallow game-tree search. Combined with the online multiplayer platform
-(MonopolyIQ), this creates a feedback loop between player games, simulation
+(Land Royale), this creates a feedback loop between player games, simulation
 data, and model refinement.
 
 // ─── References ──────────────────────────────────────────────────────────────

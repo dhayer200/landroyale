@@ -1,5 +1,5 @@
 """
-Elizabeth — MonopolyIQ's expert Monopoly agent.
+Elizabeth — Land Royale's expert Monopoly agent.
 
 Named after Elizabeth Magie, inventor of The Landlord's Game (1903),
 the direct precursor to Monopoly.

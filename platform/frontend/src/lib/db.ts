@@ -4,7 +4,7 @@ const pool = new Pool({
   connectionString: process.env.DATABASE_URL,  // Fly attaches this automatically
   host: process.env.DB_HOST ?? "localhost",
   port: parseInt(process.env.DB_PORT ?? "5433"),
-  database: process.env.DB_NAME ?? "monopolyiq",
+  database: process.env.DB_NAME ?? "landroyale",
   user: process.env.DB_USER ?? "postgres",
   password: process.env.DB_PASSWORD ?? "postgres",
   max: 10,

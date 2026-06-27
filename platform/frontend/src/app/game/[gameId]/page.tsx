@@ -12,6 +12,7 @@ import { PLAYER_COLORS } from "@/lib/playerColors";
 import { PIECE_KEY, buildPieceMap, MONOPOLY_PIECES } from "@/lib/pieces";
 
 const SEAT_KEY = "lr_seat";
+const INVITE_KEY = "lr_invite";
 
 // ─── Types (frontend view of server state) ────────────────────────────────────
 
@@ -171,7 +172,7 @@ export default function GamePage() {
   const { gameId } = useParams<{ gameId: string }>();
   const [gameState, dispatch] = useReducer(gameReducer, null);
   const [seatIndex, setSeatIndex] = useState(0);
-  const [wsVersion, setWsVersion] = useState(0);
+  const [wsVersion, setWsVersion] = useState(0); // 0 = waiting for seat + secret before connecting
   const [availableActions, setAvailableActions] = useState<AvailableAction[]>([]);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [chatInput, setChatInput] = useState("");
@@ -206,26 +207,41 @@ export default function GamePage() {
   const [ledger, setLedger] = useState<LedgerDay[]>([]);
   const ledgerAccRef = useRef<{ currentDay: LedgerDay | null; days: LedgerDay[] }>({ currentDay: null, days: [] });
 
-  // Read seat + piece from sessionStorage. Fetch secret if missing so WS connects correctly.
+  // Read seat + piece from sessionStorage, load secret, then connect WebSocket.
   useEffect(() => {
     const s = sessionStorage.getItem(SEAT_KEY);
     const seat = s ? parseInt(s, 10) : 0;
     setSeatIndex(seat);
     const p = sessionStorage.getItem(PIECE_KEY);
     if (p) setHumanPiece(p);
+
     const secretKey = `lr_secret_${gameId}_${seat}`;
+    const connect = () => setWsVersion(v => (v <= 0 ? 1 : v + 1));
+
     if (localStorage.getItem(secretKey)) {
-      // Secret already in localStorage — just bump wsVersion to ensure WS connects with it
-      setWsVersion(v => v + 1);
-    } else {
-      fetch(`/api/games/${gameId}/secret?seat=${seat}`)
-        .then(r => r.json())
-        .then(d => {
-          if (d.secret) localStorage.setItem(secretKey, d.secret);
-          setWsVersion(v => v + 1); // force WS to reconnect now that secret is in localStorage
-        })
-        .catch(() => setWsVersion(v => v + 1));
+      connect();
+      return;
     }
+
+    const invite = sessionStorage.getItem(INVITE_KEY) ?? "";
+    const queueEntry = sessionStorage.getItem("lr_queue_entry") ?? "";
+    const params = new URLSearchParams({ seat: String(seat) });
+    if (invite) params.set("invite", invite);
+    else if (queueEntry) params.set("queue_entry", queueEntry);
+
+    if (!invite && !queueEntry) {
+      // Host may already have secret from /start; connect anyway for bot-only fallback
+      connect();
+      return;
+    }
+
+    fetch(`/api/games/${gameId}/secret?${params}`)
+      .then(r => r.json())
+      .then(d => {
+        if (d.secret) localStorage.setItem(secretKey, d.secret);
+        connect();
+      })
+      .catch(() => connect());
   }, [gameId]);
 
   function addLog(lines: string[] | LogEntry[]) {

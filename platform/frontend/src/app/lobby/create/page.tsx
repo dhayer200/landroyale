@@ -51,6 +51,7 @@ export default function CreateLobbyPage() {
         const player = await joinRes.json();
         sessionStorage.setItem("lr_seat", String(player.seat_index));
       }
+      sessionStorage.setItem("lr_invite", lobby.invite_code);
       router.push(`/lobby/${lobby.invite_code}`);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Failed to create lobby");

@@ -1,4 +1,4 @@
-# MonopolyIQ — Complete Status Document
+# Land Royale — Complete Status Document
 *2026-05-28 · For ChatGPT consultation, paper reference, and project memory*
 *Raw data: `simulation/results_roundrobin.json/.csv`, `simulation/results_4player.json/.csv`*
 

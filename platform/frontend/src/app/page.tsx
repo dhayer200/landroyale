@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import ThemeToggle from "@/components/ThemeToggle";
+import AuthNav from "@/components/AuthNav";
 
 interface LeaderboardRow { rank: number; display_name: string; rating: number; wins: number; games_played: number }
 
@@ -24,6 +25,7 @@ export default function HomePage() {
           <Link href="/leaderboard" style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>Leaderboard</Link>
           <Link href="/history"     style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>History</Link>
           <Link href="/queue"       style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>Find Game</Link>
+          <AuthNav />
           <ThemeToggle inline />
         </div>
       </nav>

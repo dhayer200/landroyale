@@ -44,6 +44,7 @@ function JoinForm() {
       const player = await joinRes.json();
       // Store this browser's seat so the game page connects as the right player
       sessionStorage.setItem("lr_seat", String(player.seat_index));
+      sessionStorage.setItem("lr_invite", trimCode);
 
       router.push(`/lobby/${trimCode}`);
     } catch (e: unknown) {

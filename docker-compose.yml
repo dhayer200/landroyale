@@ -4,7 +4,7 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: monopolyiq
+      POSTGRES_DB: landroyale
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
@@ -24,7 +24,7 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/monopolyiq
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@postgres:5432/landroyale
       REDIS_URL: redis://redis:6379/0
     depends_on:
       - postgres

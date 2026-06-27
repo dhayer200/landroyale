@@ -11,7 +11,7 @@ export function storeSeatSecret(gameId: string, seatIndex: number, secret: strin
   try { localStorage.setItem(SECRET_KEY(gameId, seatIndex), secret); } catch { /* SSR */ }
 }
 
-// wsVersion: increment this to force a WS reconnect (e.g. after storing the secret)
+// wsVersion: increment to force reconnect (e.g. after storing the secret). 0 = do not connect yet.
 export function useGameSocket(
   gameId: string,
   seatIndex: number,
@@ -23,6 +23,8 @@ export function useGameSocket(
   onEventRef.current = onEvent;
 
   useEffect(() => {
+    if (!gameId || wsVersion <= 0) return;
+
     let dead = false;
 
     function connect() {

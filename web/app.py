@@ -1,5 +1,5 @@
 """
-Elizabeth — MonopolyIQ Game State Analyzer
+Elizabeth — Land Royale Game State Analyzer
 Streamlit app: input your current game state, Elizabeth returns top 5 moves.
 
 Usage:
@@ -21,7 +21,7 @@ from monopoly_math.markov import landing_prob_by_position, ranked_squares
 from monopoly_math.game_theory import detect_phase
 
 st.set_page_config(
-    page_title="Elizabeth — MonopolyIQ Analyzer",
+    page_title="Elizabeth — Land Royale Analyzer",
     page_icon="🎩",
     layout="wide",
 )
@@ -76,7 +76,7 @@ st.markdown("""
 
 # ─── Header ─────────────────────────────────────────────────────────────────
 
-st.title("🎩 Elizabeth — MonopolyIQ Analyzer")
+st.title("🎩 Elizabeth — Land Royale Analyzer")
 st.caption(
     "Named after Elizabeth Magie, inventor of The Landlord's Game (1903) — the precursor to Monopoly. "
     "Input your game state; Elizabeth returns her top 5 recommended moves."
@@ -248,7 +248,7 @@ with col2:
 
 st.divider()
 st.caption(
-    "MonopolyIQ | Elizabeth is a mathematically grounded expert agent — not a solved game. "
+    "Land Royale | Elizabeth is a mathematically grounded expert agent — not a solved game. "
     "Recommendations are estimates based on Markov chain landing probabilities, property valuation, "
     "auction theory, optimal stopping, and win-probability simulation."
 )

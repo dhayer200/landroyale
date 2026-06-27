@@ -1,5 +1,5 @@
 """
-Visualizations for MonopolyIQ.
+Visualizations for Land Royale.
   - Board heatmap (landing probabilities)
   - ROI curves per property
   - Win rate bar charts

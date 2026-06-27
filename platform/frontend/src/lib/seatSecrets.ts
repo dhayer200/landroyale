@@ -2,22 +2,29 @@ import { randomBytes } from "crypto";
 
 declare global {
   // eslint-disable-next-line no-var
-  var __monopolyiq_secrets: Map<string, string> | undefined;
+  var __landroyale_secrets: Map<string, string> | undefined;
+  // eslint-disable-next-line no-var
+  var __landroyale_human_seats: Set<string> | undefined;
 }
 
-if (!global.__monopolyiq_secrets) {
-  global.__monopolyiq_secrets = new Map<string, string>();
+if (!global.__landroyale_secrets) {
+  global.__landroyale_secrets = new Map<string, string>();
+}
+if (!global.__landroyale_human_seats) {
+  global.__landroyale_human_seats = new Set<string>();
 }
 
-const secrets: Map<string, string> = global.__monopolyiq_secrets;
+const secrets: Map<string, string> = global.__landroyale_secrets;
+const humanSeats: Set<string> = global.__landroyale_human_seats;
 
 function secretKey(gameId: string, seatIndex: number) {
   return `${gameId}:${seatIndex}`;
 }
 
-export function generateSeatSecrets(gameId: string, humanSeats: number[]): void {
-  for (const seat of humanSeats) {
+export function generateSeatSecrets(gameId: string, humanSeatIndexes: number[]): void {
+  for (const seat of humanSeatIndexes) {
     const key = secretKey(gameId, seat);
+    humanSeats.add(key);
     if (!secrets.has(key)) {
       secrets.set(key, randomBytes(16).toString("hex"));
     }
@@ -26,7 +33,7 @@ export function generateSeatSecrets(gameId: string, humanSeats: number[]): void 
   (async () => {
     try {
       const { default: pool } = await import("./db");
-      for (const seat of humanSeats) {
+      for (const seat of humanSeatIndexes) {
         const secret = secrets.get(secretKey(gameId, seat));
         if (!secret) continue;
         await pool.query(
@@ -47,7 +54,9 @@ export async function loadSecretsFromDB(gameId: string): Promise<void> {
       "SELECT seat_index, secret FROM game_seat_secrets WHERE game_id = $1", [gameId],
     );
     for (const row of rows.rows) {
-      secrets.set(secretKey(gameId, row.seat_index), row.secret);
+      const key = secretKey(gameId, row.seat_index);
+      secrets.set(key, row.secret);
+      humanSeats.add(key);
     }
   } catch { /* non-fatal */ }
 }
@@ -57,8 +66,12 @@ export function getSecret(gameId: string, seatIndex: number): string | null {
 }
 
 export function validateSecret(gameId: string, seatIndex: number, provided: string): boolean {
-  const stored = secrets.get(secretKey(gameId, seatIndex));
-  if (!stored) return true; // bot seat — no secret required
+  const key = secretKey(gameId, seatIndex);
+  const stored = secrets.get(key);
+  if (!stored) {
+    // Only bot seats lack secrets; human seats must authenticate
+    return !humanSeats.has(key);
+  }
   return stored === provided;
 }
 

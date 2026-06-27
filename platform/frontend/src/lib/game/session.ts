@@ -543,13 +543,13 @@ export class GameSession {
 // Store sessions on globalThis so they're shared across Next.js module instances
 declare global {
   // eslint-disable-next-line no-var
-  var __monopolyiq_sessions: Map<string, GameSession> | undefined;
+  var __landroyale_sessions: Map<string, GameSession> | undefined;
 }
 
-if (!global.__monopolyiq_sessions) {
-  global.__monopolyiq_sessions = new Map<string, GameSession>();
+if (!global.__landroyale_sessions) {
+  global.__landroyale_sessions = new Map<string, GameSession>();
 }
-export const sessions: Map<string, GameSession> = global.__monopolyiq_sessions;
+export const sessions: Map<string, GameSession> = global.__landroyale_sessions;
 
 export async function restoreSessionFromDB(gameId: string): Promise<GameSession | null> {
   try {

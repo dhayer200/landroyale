@@ -37,7 +37,8 @@ export default function LobbyWaitingPage() {
   useEffect(() => {
     const s = sessionStorage.getItem("lr_seat");
     if (s) setMySeat(parseInt(s, 10));
-  }, []);
+    sessionStorage.setItem("lr_invite", inviteCode);
+  }, [inviteCode]);
 
   useEffect(() => {
     let interval: ReturnType<typeof setInterval>;

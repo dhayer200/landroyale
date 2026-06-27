@@ -20,7 +20,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000", "https://monopolyiq.com"],
+    allow_origins=["http://localhost:3000", "https://landroyale.com"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

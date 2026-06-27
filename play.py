@@ -183,7 +183,7 @@ def print_board_state(state: GameState) -> None:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="MonopolyIQ: Human vs. Elizabeth")
+    parser = argparse.ArgumentParser(description="Land Royale: Human vs. Elizabeth")
     parser.add_argument("--players", type=int, default=2, help="Total players (1 human + N-1 Elizabeths)")
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--max-turns", type=int, default=300)
@@ -191,7 +191,7 @@ def main():
 
     n_total = max(2, min(6, args.players))
     print(f"\n{'='*60}")
-    print(f"  MonopolyIQ — Human vs. Elizabeth")
+    print(f"  Land Royale — Human vs. Elizabeth")
     print(f"  {n_total} players: You + {n_total-1} Elizabeth(s)")
     print(f"{'='*60}\n")
 

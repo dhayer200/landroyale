@@ -418,7 +418,7 @@ function runIntegrationTests(): boolean {
 // ─── Main ─────────────────────────────────────────────────────────────────────
 
 function main() {
-  console.log(`\nMonopolyIQ Platform Soak Test`);
+  console.log(`\nLand Royale Platform Soak Test`);
   console.log(`Games: ${TOTAL_GAMES} | Players: ${PLAYER_COUNT} | Max turns/game: ${MAX_TURNS}\n`);
 
   console.log("Integration tests:");

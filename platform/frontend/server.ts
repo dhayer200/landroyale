@@ -70,6 +70,6 @@ app.prepare().then(async () => {
   });
 
   server.listen(port, hostname, () => {
-    console.log(`> MonopolyIQ ready on http://${hostname}:${port}`);
+    console.log(`> Land Royale ready on http://${hostname}:${port}`);
   });
 });

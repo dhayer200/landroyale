@@ -8,8 +8,10 @@ WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 # NEXT_PUBLIC_* vars must be present at build time to be baked into the JS bundle
-ARG NEXT_PUBLIC_WS_URL=wss://monopolyiq.fly.dev
+ARG NEXT_PUBLIC_WS_URL=wss://landroyale.com
+ARG NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=
 ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
+ENV NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=$NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
 RUN mkdir -p public && npm run build
 
 FROM node:22-alpine AS runner
