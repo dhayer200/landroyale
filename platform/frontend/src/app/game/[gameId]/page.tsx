@@ -4,6 +4,7 @@ import { useEffect, useReducer, useCallback, useState, useRef } from "react";
 import { useParams } from "next/navigation";
 import { useGameSocket } from "@/lib/useGameSocket";
 import GameBoard from "@/components/GameBoard";
+import FloatingWindow from "@/components/FloatingWindow";
 import type { AvailableAction, GameEvent as LibGameEvent, TradeOffer, TradeAsset } from "@/lib/game/types";
 import { BOARD } from "@/lib/game/board";
 import { getTradeableProperties, tradeImpactText } from "@/lib/game/engine";
@@ -81,11 +82,15 @@ interface LedgerDay { turn: number; playerName: string; d1: number; d2: number; 
 
 function parseLedgerEntry(text: string): LedgerEntry | null {
   if (!text || text.startsWith("💬")) return null;
-  if (/ended their turn/.test(text)) return null;
-  if (/mortgaged, no rent/.test(text)) return null;
-  if (/landed on own property/.test(text)) return null;
-  if (/auction bid|auction pass/i.test(text)) return null;
-  if (/No bids for|auction starts/i.test(text)) return { desc: text };
+
+  // Only money-moving events belong in the ledger — filter everything else up front
+  if (/ bids \$| passed on | passed for /i.test(text)) return null;
+  if (/auction bid|auction pass|auction starts|No bids for/i.test(text)) return null;
+  if (/ended their turn|mortgaged, no rent|landed on own property/i.test(text)) return null;
+  if (/moved to |landed on |drew (Chance|Community Chest)|rolled \d/i.test(text)) return null;
+  if (/Go To Jail|to Jail|sent to Jail|used Get Out of Jail/i.test(text)) return null;
+  if (/trade (offer|accepted|rejected|cancelled)/i.test(text)) return null;
+  if (/bankrupt/i.test(text)) return null;
 
   let m: RegExpMatchArray | null;
 
@@ -103,23 +108,14 @@ function parseLedgerEntry(text: string): LedgerEntry | null {
   if ((m = text.match(/mortgaged (.+?) — received \$(\d+)/)))    return { desc: `Mortgage · ${m[1]}`, credit: +m[2] };
   if ((m = text.match(/unmortgaged (.+?) — paid \$(\d+)/)))      return { desc: `Unmortgage · ${m[1]}`, debit: +m[2] };
 
-  // Card effects: pull description from card text, amounts from match
+  // Card effects with amounts only
   const cardDesc = text.replace(/^.+?(?:Chance|Community Chest): "|^.+?: /, '').replace(/"$/, '').slice(0, 40);
   if ((m = text.match(/collected \$(\d+)/)))  return { desc: cardDesc || "Card income",  credit: +m[1] };
   if ((m = text.match(/paid \$(\d+)/)))       return { desc: cardDesc || "Card expense", debit: +m[1] };
   if ((m = text.match(/received \$(\d+)/)))   return { desc: cardDesc || "Card income",  credit: +m[1] };
 
-  // Narrative — show as plain description (no amounts)
-  if ((m = text.match(/drew (Chance|Community Chest): "(.+)"/))) return { desc: `${m[1]}: ${m[2].slice(0, 35)}` };
-  if (/Go To Jail|to Jail|sent to Jail/.test(text))              return { desc: "⛓ Go to Jail" };
-  if (/used Get Out of Jail/.test(text))                         return { desc: "GOOJF used" };
-  if (/trade accepted/i.test(text))                              return { desc: text.slice(0, 40) };
-  if (/bankrupt/i.test(text))                                    return { desc: "💀 Bankrupt" };
-
-  // Landed on / moved to — skip, too noisy
-  if (/moved to |landed on /.test(text)) return null;
-
-  return { desc: text.slice(0, 40) };
+  // Anything without a dollar amount is noise — skip
+  return null;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
@@ -188,6 +184,10 @@ export default function GamePage() {
   const [showDangerMenu, setShowDangerMenu] = useState(false);
   const [aiTakeover, setAiTakeover] = useState(false);
   const [botSpeed, setBotSpeed] = useState<"fast" | "normal" | "slow" | "very_slow">("normal");
+  const [ledgerOpen, setLedgerOpen] = useState(false);
+  const [ledgerSeat, setLedgerSeat] = useState<number | null>(null);
+  // Trade offers opened as floating windows (array of trade IDs)
+  const [openTradeWindows, setOpenTradeWindows] = useState<string[]>([]);
 
   // Replay system — store every state snapshot, allow scrubbing back/forward
   const stateHistoryRef = useRef<{ state: GameState; label: string }[]>([]);
@@ -330,6 +330,19 @@ export default function GamePage() {
     if (window.confirm(msg)) act(action, params);
   }
 
+  const buildAndSendTrade = useCallback(() => {
+    if (tradeTarget === null) return;
+    const offered: TradeAsset[] = [...tradeOffered];
+    const requested: TradeAsset[] = [...tradeRequested];
+    const cashOffer = parseInt(tradeCashOffer);
+    const cashRequest = parseInt(tradeCashRequest);
+    if (!isNaN(cashOffer) && cashOffer > 0) offered.push({ type: "cash", amount: cashOffer });
+    if (!isNaN(cashRequest) && cashRequest > 0) requested.push({ type: "cash", amount: cashRequest });
+    if (offered.length === 0 && requested.length === 0) { setWsError("Trade cannot be empty"); return; }
+    act("trade_create", { toSeat: tradeTarget, offered, requested });
+    setTradeOpen(false);
+  }, [tradeTarget, tradeOffered, tradeRequested, tradeCashOffer, tradeCashRequest, send]);
+
   // Keyboard navigation for replay
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -352,6 +365,24 @@ export default function GamePage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+
+  // Keyboard shortcuts: Escape closes overlays, Enter sends trade offer
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        if (ledgerOpen) { setLedgerOpen(false); return; }
+        if (tradeOpen) { setTradeOpen(false); return; }
+      }
+      if (e.key === "Enter" && tradeOpen && tradeTarget !== null) {
+        const active = document.activeElement;
+        // Don't intercept Enter when typing in an input
+        if (active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA")) return;
+        if (window.confirm("Send this trade offer?")) buildAndSendTrade();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ledgerOpen, tradeOpen, tradeTarget, buildAndSendTrade]);
 
   // Use historical state when scrubbing, live state otherwise
   const displayState = historyIndex !== null ? stateHistoryRef.current[historyIndex]?.state ?? gameState : gameState;
@@ -394,19 +425,6 @@ export default function GamePage() {
   function toggleAsset(list: TradeAsset[], setList: (v: TradeAsset[]) => void, asset: TradeAsset) {
     const exists = list.some(a => a.type === asset.type && (a.type !== "property" || a.position === asset.position));
     setList(exists ? list.filter(a => !(a.type === asset.type && (a.type !== "property" || a.position === asset.position))) : [...list, asset]);
-  }
-
-  function buildAndSendTrade() {
-    if (tradeTarget === null) return;
-    const offered: TradeAsset[] = [...tradeOffered];
-    const requested: TradeAsset[] = [...tradeRequested];
-    const cashOffer = parseInt(tradeCashOffer);
-    const cashRequest = parseInt(tradeCashRequest);
-    if (!isNaN(cashOffer) && cashOffer > 0) offered.push({ type: "cash", amount: cashOffer });
-    if (!isNaN(cashRequest) && cashRequest > 0) requested.push({ type: "cash", amount: cashRequest });
-    if (offered.length === 0 && requested.length === 0) { setWsError("Trade cannot be empty"); return; }
-    act("trade_create", { toSeat: tradeTarget, offered, requested });
-    setTradeOpen(false);
   }
 
   const sendChat = () => {
@@ -455,7 +473,7 @@ export default function GamePage() {
 
       {/* ── Left: Leaderboard + Game Log ── */}
       <div className="game-left-sidebar" style={{ width: 220, display: "flex", flexDirection: "column", flexShrink: 0, position: "sticky", top: 10, maxHeight: "calc(100vh - 20px)" }}>
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, overflow: "hidden", maxHeight: "calc(100vh - 20px)" }}>
+        <div style={{ flex: 1, display: "flex", flexDirection: "column", border: "1px solid rgba(255,255,255,0.1)", borderRadius: 0, overflow: "hidden", maxHeight: "calc(100vh - 20px)" }}>
           {/* Compact standings — collapsible */}
           <div style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", background: "rgba(0,0,0,0.3)" }}>
             <button onClick={() => setLeaderboardOpen(o => !o)}
@@ -548,59 +566,31 @@ export default function GamePage() {
                   onChange={e => setChatInput(e.target.value)}
                   onKeyDown={e => e.key === "Enter" && sendChat()}
                   placeholder="Say something…"
-                  style={{ flex: 1, padding: "5px 8px", borderRadius: 5, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", fontSize: 11, color: "white", outline: "none" }}
+                  style={{ flex: 1, padding: "5px 8px", borderRadius: 0, background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", fontSize: 11, color: "white", outline: "none" }}
                 />
                 <button onClick={sendChat}
-                  style={{ padding: "5px 10px", borderRadius: 5, background: "rgba(255,255,255,0.08)", fontSize: 11, color: "rgba(255,255,255,0.6)", cursor: "pointer", border: "none" }}>→</button>
+                  style={{ padding: "5px 10px", borderRadius: 0, background: "rgba(255,255,255,0.08)", fontSize: 11, color: "rgba(255,255,255,0.6)", cursor: "pointer", border: "none" }}>→</button>
               </div>
             )}
           </div>
 
-          {/* Ledger — accounting-style game log */}
+          {/* Game Log */}
           <button onClick={() => setLogOpen(o => !o)}
             style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 12px 5px", borderTop: "1px solid rgba(255,255,255,0.07)", background: "none", border: "none", cursor: "pointer", width: "100%" }}>
-            <span style={{ fontSize: 10, color: "var(--text-faint)", textTransform: "uppercase", letterSpacing: 1, fontFamily: "var(--font-serif)" }}>Ledger · Turn {gs.turnNumber + 1}</span>
+            <span style={{ fontSize: 10, color: "var(--text-faint)", textTransform: "uppercase", letterSpacing: 1 }}>Game Log</span>
             <span style={{ fontSize: 9, color: "var(--text-faint)" }}>{logOpen ? "▲" : "▼"}</span>
           </button>
           {logOpen && (
-            <div ref={logRef} style={{ flex: 1, overflowY: "auto", padding: "0 0 8px" }}>
-              {ledger.length === 0
-                ? <p style={{ fontSize: 11, color: "var(--text-faint)", fontStyle: "italic", margin: "12px", fontFamily: "var(--font-serif)" }}>Awaiting first roll…</p>
-                : ledger.map((day, di) => (
-                  <div key={di} style={{ borderBottom: "1px solid rgba(255,255,255,0.05)", marginBottom: 0 }}>
-                    {/* Day header */}
-                    <div style={{ display: "flex", alignItems: "baseline", gap: 8, padding: "6px 12px 3px", background: "rgba(192,154,72,0.06)" }}>
-                      <span style={{ fontSize: 9, fontWeight: 700, color: "var(--accent)", textTransform: "uppercase", letterSpacing: 0.5, fontVariantNumeric: "tabular-nums", minWidth: 44 }}>
-                        Turn {day.turn + 1}
-                      </span>
-                      <span style={{ fontSize: 10, color: "var(--text-muted)", flex: 1, fontFamily: "var(--font-serif)" }}>{day.playerName}</span>
-                      <span style={{ fontSize: 10, color: "var(--text-faint)", fontVariantNumeric: "tabular-nums" }}>
-                        {DICE_FACE[day.d1]}{DICE_FACE[day.d2]} {day.d1 + day.d2}
-                      </span>
-                    </div>
-                    {/* Column header — only on first day or after gap */}
-                    {di === ledger.length - 1 && (
-                      <div style={{ display: "flex", padding: "2px 12px", gap: 4 }}>
-                        <span style={{ flex: 1, fontSize: 8, color: "var(--text-faint)", textTransform: "uppercase", letterSpacing: 0.8 }}>Description</span>
-                        <span style={{ fontSize: 8, color: "#c45b55", textTransform: "uppercase", letterSpacing: 0.8, width: 44, textAlign: "right" }}>Debit</span>
-                        <span style={{ fontSize: 8, color: "#6ea850", textTransform: "uppercase", letterSpacing: 0.8, width: 44, textAlign: "right" }}>Credit</span>
-                      </div>
-                    )}
-                    {/* Entries */}
-                    {day.entries.length === 0
-                      ? <div style={{ fontSize: 10, color: "var(--text-faint)", padding: "2px 12px 4px", fontStyle: "italic" }}>—</div>
-                      : day.entries.map((entry, ei) => (
-                        <div key={ei} style={{ display: "flex", alignItems: "baseline", padding: "1px 12px", gap: 4 }}>
-                          <span style={{ flex: 1, fontSize: 10, color: "var(--text-muted)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{entry.desc}</span>
-                          <span style={{ fontSize: 10, color: entry.debit ? "#e07070" : "transparent", fontVariantNumeric: "tabular-nums", width: 44, textAlign: "right" }}>
-                            {entry.debit ? `$${entry.debit.toLocaleString()}` : ""}
-                          </span>
-                          <span style={{ fontSize: 10, color: entry.credit ? "#7ec87e" : "transparent", fontVariantNumeric: "tabular-nums", width: 44, textAlign: "right" }}>
-                            {entry.credit ? `$${entry.credit.toLocaleString()}` : ""}
-                          </span>
-                        </div>
-                      ))
-                    }
+            <div ref={logRef} style={{ flex: 1, overflowY: "auto", padding: "4px 0 8px" }}>
+              {log.length === 0
+                ? <p style={{ fontSize: 11, color: "var(--text-faint)", fontStyle: "italic", margin: "12px" }}>Awaiting first roll…</p>
+                : [...log].reverse().map((entry, i) => (
+                  <div key={i} style={{
+                    fontSize: 10, padding: "2px 12px",
+                    color: entry.isChat ? "#7dd3fc" : "rgba(255,255,255,0.55)",
+                    borderBottom: "1px solid rgba(255,255,255,0.03)",
+                  }}>
+                    {entry.text}
                   </div>
                 ))
               }
@@ -616,7 +606,7 @@ export default function GamePage() {
           const hist = stateHistoryRef.current;
           const total = hist.length;
           return (
-            <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "3px 8px", borderRadius: 6, background: isReviewing ? "rgba(251,191,36,0.1)" : "rgba(255,255,255,0.03)", border: isReviewing ? "1px solid rgba(251,191,36,0.3)" : "1px solid rgba(255,255,255,0.07)", width: "min(100%, calc(100vh - 20px))", boxSizing: "border-box" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "3px 8px", borderRadius: 0, background: isReviewing ? "rgba(251,191,36,0.1)" : "rgba(255,255,255,0.03)", border: isReviewing ? "1px solid rgba(251,191,36,0.3)" : "1px solid rgba(255,255,255,0.07)", width: "min(100%, calc(100vh - 20px))", boxSizing: "border-box" }}>
               <button onClick={() => setHistoryIndex(i => Math.max(0, (i ?? hist.length) - 1))} disabled={total === 0}
                 style={{ fontSize: 14, background: "none", border: "none", cursor: total > 0 ? "pointer" : "not-allowed", color: total > 0 ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.15)", padding: "0 4px", lineHeight: 1 }}>‹</button>
               <div style={{ flex: 1, textAlign: "center" }}>
@@ -632,7 +622,7 @@ export default function GamePage() {
                 style={{ fontSize: 14, background: "none", border: "none", cursor: isReviewing ? "pointer" : "not-allowed", color: isReviewing ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.15)", padding: "0 4px", lineHeight: 1 }}>›</button>
               {isReviewing && (
                 <button onClick={() => setHistoryIndex(null)}
-                  style={{ fontSize: 9, fontWeight: 700, color: "#4ade80", background: "rgba(74,222,128,0.1)", border: "1px solid rgba(74,222,128,0.3)", borderRadius: 4, padding: "2px 6px", cursor: "pointer" }}>
+                  style={{ fontSize: 9, fontWeight: 700, color: "#4ade80", background: "rgba(74,222,128,0.1)", border: "1px solid rgba(74,222,128,0.3)", borderRadius: 0, padding: "2px 6px", cursor: "pointer" }}>
                   ▶
                 </button>
               )}
@@ -653,6 +643,7 @@ export default function GamePage() {
             lastLog={[...log].reverse().find(e => !e.isChat && !e.text.toLowerCase().includes("ended their turn") && !e.text.startsWith("💬"))?.text}
             selectedSquare={selectedSquare ?? undefined}
             onProposeTrade={(toSeat) => { setTradeTarget(toSeat); setTradeOpen(true); }}
+            onOpenLedger={(seat) => { setLedgerSeat(seat); setLedgerOpen(true); }}
           />
         </div>
       </div>
@@ -714,7 +705,7 @@ export default function GamePage() {
 
           const rollAction = myTurn && phase === "pre_roll" ? primaryActions.find(a => a.id === "roll_dice") : null;
           return (
-            <div style={{ background: accent, border: `1px solid ${border}`, borderRadius: 10, padding: "12px 13px" }}>
+            <div style={{ background: accent, border: `1px solid ${border}`, borderRadius: 0, padding: "12px 13px" }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: rollAction ? 10 : 0 }}>
                 <span style={{ fontSize: 20, lineHeight: 1, flexShrink: 0 }}>{icon}</span>
                 <div style={{ minWidth: 0 }}>
@@ -724,7 +715,7 @@ export default function GamePage() {
               </div>
               {rollAction && (
                 <button onClick={() => act("roll_dice")} disabled={rollAction.disabled}
-                  style={{ width: "100%", padding: "11px", borderRadius: 8, fontWeight: 800, fontSize: 14, cursor: "pointer", background: "white", color: "black", border: "none", opacity: rollAction.disabled ? 0.4 : 1 }}>
+                  style={{ width: "100%", padding: "11px", borderRadius: 0, fontWeight: 800, fontSize: 14, cursor: "pointer", background: "white", color: "black", border: "none", opacity: rollAction.disabled ? 0.4 : 1 }}>
                   🎲 Roll Dice
                 </button>
               )}
@@ -734,7 +725,7 @@ export default function GamePage() {
 
         {/* Property Deed — auto-shown on landing, clickable on board */}
         {inspectedSq && (
-          <div style={{ background: "rgba(12,12,22,0.97)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 10, padding: "14px 14px 10px" }}>
+          <div style={{ background: "rgba(12,12,22,0.97)", border: "1px solid rgba(255,255,255,0.18)", borderRadius: 0, padding: "14px 14px 10px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 10 }}>
               <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4, color: inspectedSq.color ? COLOR_HEX[inspectedSq.color] ?? "white" : "white", display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -742,7 +733,7 @@ export default function GamePage() {
                   {inspectedSq.color && COLOR_DISPLAY_NAME[inspectedSq.color] && (
                     <span style={{
                       fontSize: 10, fontWeight: 700, letterSpacing: 0.5,
-                      padding: "1px 6px", borderRadius: 3,
+                      padding: "1px 6px", borderRadius: 0,
                       background: `${COLOR_HEX[inspectedSq.color]}22`,
                       border: `1px solid ${COLOR_HEX[inspectedSq.color]}66`,
                       color: COLOR_HEX[inspectedSq.color],
@@ -846,7 +837,7 @@ export default function GamePage() {
                       {([["1 utility owned", 4, 1], ["2 utilities owned", 10, 2]] as [string, number, number][]).map(([label, factor, count], i) => {
                         const active = inspectedOwner && ownerUtilCount === count;
                         return (
-                          <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", background: active ? "rgba(74,222,128,0.1)" : "transparent", borderRadius: 3 }}>
+                          <div key={i} style={{ display: "flex", justifyContent: "space-between", padding: "2px 0", background: active ? "rgba(74,222,128,0.1)" : "transparent", borderRadius: 0 }}>
                             <span style={{ color: active ? "#4ade80" : "rgba(255,255,255,0.4)", fontWeight: active ? 600 : 400 }}>{label} ({factor}× dice)</span>
                             <span style={{ fontVariantNumeric: "tabular-nums", color: active ? "#4ade80" : "rgba(255,255,255,0.8)", fontWeight: active ? 700 : 400 }}>
                               {lastDiceTotal ? `= $${lastDiceTotal * factor}` : `${factor}× roll`}
@@ -890,7 +881,7 @@ export default function GamePage() {
                 onClick={() => { setTradeTarget(inspectedOwner.seatIndex); setTradeRequested([{ type: "property", position: selectedSquare! }]); setTradeOpen(true); }}
                 disabled={!myTurn}
                 title={myTurn ? `Propose a trade with ${inspectedOwner.name}` : "You can only propose trades on your turn"}
-                style={{ marginTop: 8, width: "100%", padding: "9px", borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: myTurn ? "pointer" : "not-allowed", opacity: myTurn ? 1 : 0.4, background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.4)", color: "#a5b4fc" }}>
+                style={{ marginTop: 8, width: "100%", padding: "9px", borderRadius: 0, fontSize: 12, fontWeight: 600, cursor: myTurn ? "pointer" : "not-allowed", opacity: myTurn ? 1 : 0.4, background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.4)", color: "#a5b4fc" }}>
                 🤝 Trade for {inspectedSq.name}
               </button>
             )}
@@ -899,12 +890,12 @@ export default function GamePage() {
             {myTurn && buyAction && gs.turnPhase === "pending_buy" && (
               <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
                 <button onClick={() => confirmAct(`${buyAction.label}?`, "buy_property")} disabled={buyAction.disabled}
-                  style={{ padding: "11px", borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: buyAction.disabled ? "not-allowed" : "pointer", opacity: buyAction.disabled ? 0.4 : 1, background: "white", color: "black", border: "none" }}>
+                  style={{ padding: "11px", borderRadius: 0, fontWeight: 700, fontSize: 13, cursor: buyAction.disabled ? "not-allowed" : "pointer", opacity: buyAction.disabled ? 0.4 : 1, background: "white", color: "black", border: "none" }}>
                   {buyAction.label}
                 </button>
                 {declineAction && (
                   <button onClick={() => act("decline_property")}
-                    style={{ padding: "9px", borderRadius: 8, fontSize: 12, cursor: "pointer", background: "transparent", color: "rgba(255,255,255,0.5)", border: "1px solid rgba(255,255,255,0.15)" }}>
+                    style={{ padding: "9px", borderRadius: 0, fontSize: 12, cursor: "pointer", background: "transparent", color: "rgba(255,255,255,0.5)", border: "1px solid rgba(255,255,255,0.15)" }}>
                     {declineAction.label}
                   </button>
                 )}
@@ -915,7 +906,7 @@ export default function GamePage() {
 
         {/* Jail banner */}
         {me?.inJail && (
-          <div style={{ background: "rgba(251,146,60,0.12)", border: "1px solid rgba(251,146,60,0.4)", borderRadius: 8, padding: "10px 12px", display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ background: "rgba(251,146,60,0.12)", border: "1px solid rgba(251,146,60,0.4)", borderRadius: 0, padding: "10px 12px", display: "flex", alignItems: "center", gap: 10 }}>
             <span style={{ fontSize: 22 }}>🔒</span>
             <div>
               <div style={{ fontWeight: 700, fontSize: 13, color: "#fb923c" }}>In Jail</div>
@@ -924,49 +915,27 @@ export default function GamePage() {
           </div>
         )}
 
-        {/* ── Incoming trade alerts (top priority) ── */}
+        {/* ── Incoming trade alerts — compact notification; full detail in floating window ── */}
         {(gs.pendingTrades ?? []).filter(t => t.toSeat === seatIndex && t.status === "pending").map(trade => {
           const from = gs.players.find(p => p.seatIndex === trade.fromSeat);
-          const impact = tradeImpactText(trade, seatIndex, gameState as import("@/lib/game/types").GameState);
+          const alreadyOpen = openTradeWindows.includes(trade.id);
           return (
-            <div key={trade.id} style={{ background: "rgba(99,102,241,0.12)", border: "2px solid rgba(99,102,241,0.5)", borderRadius: 10, padding: "12px 14px" }}>
-              <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 8 }}>
-                🤝 Trade offer from {from?.name}
-              </div>
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 8 }}>
-                <div>
-                  <div style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 4 }}>They give you</div>
-                  {impact.gives.map((s, i) => <div key={i} style={{ fontSize: 11, color: "#4ade80", marginBottom: 2 }}>+ {s}</div>)}
-                  {impact.gives.length === 0 && <div style={{ fontSize: 11, color: "rgba(255,255,255,0.25)", fontStyle: "italic" }}>Nothing</div>}
-                </div>
-                <div>
-                  <div style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 4 }}>You give them</div>
-                  {impact.receives.map((s, i) => <div key={i} style={{ fontSize: 11, color: "#f87171", marginBottom: 2 }}>− {s}</div>)}
-                  {impact.receives.length === 0 && <div style={{ fontSize: 11, color: "rgba(255,255,255,0.25)", fontStyle: "italic" }}>Nothing</div>}
-                </div>
-              </div>
-
-              {impact.warnings.map((w, i) => (
-                <div key={i} style={{ fontSize: 11, color: "#fbbf24", marginBottom: 4 }}>{w}</div>
-              ))}
-
-              <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                <button onClick={() => confirmAct("Accept this trade?", "trade_accept", { tradeId: trade.id })}
-                  style={{ flex: 1, padding: "8px", borderRadius: 7, fontWeight: 700, fontSize: 12, cursor: "pointer", background: "rgba(74,222,128,0.2)", border: "1px solid rgba(74,222,128,0.5)", color: "#4ade80" }}>
-                  Accept
-                </button>
-                <button onClick={() => confirmAct("Reject this trade?", "trade_reject", { tradeId: trade.id })}
-                  style={{ flex: 1, padding: "8px", borderRadius: 7, fontWeight: 600, fontSize: 12, cursor: "pointer", background: "transparent", border: "1px solid rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.5)" }}>
-                  Reject
-                </button>
-              </div>
+            <div key={trade.id} style={{ background: "rgba(99,102,241,0.12)", border: "2px solid rgba(99,102,241,0.5)", padding: "10px 14px", display: "flex", alignItems: "center", gap: 10 }}>
+              <span style={{ fontSize: 16, flexShrink: 0 }}>🤝</span>
+              <span style={{ flex: 1, fontSize: 12, fontWeight: 600, color: "white", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                Trade offer from {from?.name}
+              </span>
+              <button
+                onClick={() => setOpenTradeWindows(s => alreadyOpen ? s.filter(id => id !== trade.id) : [...s, trade.id])}
+                style={{ fontSize: 11, padding: "4px 10px", background: alreadyOpen ? "rgba(99,102,241,0.3)" : "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.5)", color: "#a5b4fc", cursor: "pointer", flexShrink: 0 }}>
+                {alreadyOpen ? "Opened ↗" : "Open ↗"}
+              </button>
             </div>
           );
         })}
 
         {/* Player card + dice side by side */}
-        <div style={{ border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, padding: "12px", display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <div style={{ border: "1px solid rgba(255,255,255,0.1)", borderRadius: 0, padding: "12px", display: "flex", gap: 12, alignItems: "flex-start" }}>
           {/* Left: player info */}
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 5 }}>
@@ -982,7 +951,7 @@ export default function GamePage() {
             <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
               <span style={{ fontSize: 9, color: "rgba(255,255,255,0.2)", textTransform: "uppercase", letterSpacing: 0.4 }}>Round {gs.turnNumber + 1}</span>
               {myTurn
-                ? <span style={{ fontSize: 9, fontWeight: 700, color: "#4ade80", background: "rgba(74,222,128,0.15)", padding: "2px 7px", borderRadius: 8, border: "1px solid rgba(74,222,128,0.3)", animation: "pulse 2s infinite" }}>● Your turn</span>
+                ? <span style={{ fontSize: 9, fontWeight: 700, color: "#4ade80", background: "rgba(74,222,128,0.15)", padding: "2px 7px", borderRadius: 0, border: "1px solid rgba(74,222,128,0.3)", animation: "pulse 2s infinite" }}>● Your turn</span>
                 : <span style={{ fontSize: 9, color: "rgba(255,255,255,0.3)" }}>{gs.players[gs.currentSeat]?.name}&apos;s turn</span>
               }
             </div>
@@ -1011,7 +980,7 @@ export default function GamePage() {
           const bidTooLow = !isNaN(parsedBid) && parsedBid <= auction.highBid;
           const bidValid = !isNaN(parsedBid) && parsedBid >= minBid;
           return (
-            <div style={{ border: "1px solid rgba(251,191,36,0.4)", borderRadius: 10, padding: "12px 14px", background: "rgba(251,191,36,0.06)" }}>
+            <div style={{ border: "1px solid rgba(251,191,36,0.4)", borderRadius: 0, padding: "12px 14px", background: "rgba(251,191,36,0.06)" }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 6 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: "#fbbf24", letterSpacing: 1, textTransform: "uppercase" }}>🔨 Auction — {sq?.name}</div>
                 {sq?.price && <div style={{ fontSize: 11, color: "rgba(255,255,255,0.35)" }}>Market ${sq.price}</div>}
@@ -1031,12 +1000,12 @@ export default function GamePage() {
                       onKeyDown={e => { if (e.key === "Enter" && bidValid) act("auction_bid", { amount: parsedBid }); }}
                       placeholder={`Min $${minBid}`}
                       autoFocus
-                      style={{ flex: 1, padding: "8px 10px", borderRadius: 6, background: "rgba(255,255,255,0.06)", border: `1px solid ${bidTooLow ? "rgba(239,68,68,0.6)" : "rgba(255,255,255,0.15)"}`, color: "white", fontSize: 13 }}
+                      style={{ flex: 1, padding: "8px 10px", borderRadius: 0, background: "rgba(255,255,255,0.06)", border: `1px solid ${bidTooLow ? "rgba(239,68,68,0.6)" : "rgba(255,255,255,0.15)"}`, color: "white", fontSize: 13 }}
                     />
                     <button
                       onClick={() => { if (bidValid) act("auction_bid", { amount: parsedBid }); }}
                       disabled={!bidAct || !!bidAct.disabled || !bidValid}
-                      style={{ padding: "8px 14px", borderRadius: 6, fontWeight: 700, fontSize: 13, cursor: bidValid ? "pointer" : "not-allowed", background: "white", color: "black", border: "none", opacity: bidValid ? 1 : 0.35 }}>
+                      style={{ padding: "8px 14px", borderRadius: 0, fontWeight: 700, fontSize: 13, cursor: bidValid ? "pointer" : "not-allowed", background: "white", color: "black", border: "none", opacity: bidValid ? 1 : 0.35 }}>
                       Bid {bidValid ? `$${parsedBid}` : "—"}
                     </button>
                   </div>
@@ -1045,7 +1014,7 @@ export default function GamePage() {
                   )}
                   {passAct && (
                     <button onClick={() => act("auction_pass")}
-                      style={{ padding: "7px", borderRadius: 6, fontSize: 12, cursor: "pointer", background: "transparent", color: "rgba(255,255,255,0.5)", border: "1px solid rgba(255,255,255,0.15)" }}>
+                      style={{ padding: "7px", borderRadius: 0, fontSize: 12, cursor: "pointer", background: "transparent", color: "rgba(255,255,255,0.5)", border: "1px solid rgba(255,255,255,0.15)" }}>
                       Pass
                     </button>
                   )}
@@ -1069,7 +1038,7 @@ export default function GamePage() {
           const sellActions = availableActions.filter(a => a.id === "sell_house");
           const mortgageActions = availableActions.filter(a => a.id === "mortgage");
           return (
-            <div style={{ border: "1px solid rgba(239,68,68,0.5)", borderRadius: 10, padding: "12px 14px", background: "rgba(239,68,68,0.07)" }}>
+            <div style={{ border: "1px solid rgba(239,68,68,0.5)", borderRadius: 0, padding: "12px 14px", background: "rgba(239,68,68,0.07)" }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: "#f87171", letterSpacing: 1, textTransform: "uppercase", marginBottom: 8 }}>⚠ Payment Due</div>
               <div style={{ fontSize: 13, color: "rgba(255,255,255,0.85)", marginBottom: 2 }}>
                 You owe <span style={{ fontWeight: 700, color: "#f87171" }}>${payment.amount}</span> to {creditorName}
@@ -1086,13 +1055,13 @@ export default function GamePage() {
                   <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                     {sellActions.map(a => (
                       <button key={a.id + JSON.stringify(a.params)} onClick={() => act(a.id, a.params ?? {})}
-                        style={{ display: "flex", justifyContent: "space-between", padding: "6px 10px", borderRadius: 6, fontSize: 11, cursor: "pointer", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "#4ade80", textAlign: "left" }}>
+                        style={{ display: "flex", justifyContent: "space-between", padding: "6px 10px", borderRadius: 0, fontSize: 11, cursor: "pointer", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "#4ade80", textAlign: "left" }}>
                         <span>{a.label}</span>
                       </button>
                     ))}
                     {mortgageActions.map(a => (
                       <button key={a.id + JSON.stringify(a.params)} onClick={() => act(a.id, a.params ?? {})}
-                        style={{ display: "flex", justifyContent: "space-between", padding: "6px 10px", borderRadius: 6, fontSize: 11, cursor: "pointer", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "#60a5fa", textAlign: "left" }}>
+                        style={{ display: "flex", justifyContent: "space-between", padding: "6px 10px", borderRadius: 0, fontSize: 11, cursor: "pointer", background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)", color: "#60a5fa", textAlign: "left" }}>
                         <span>{a.label}</span>
                       </button>
                     ))}
@@ -1103,13 +1072,13 @@ export default function GamePage() {
               <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
                 {payAct && (
                   <button onClick={() => act("pay_debt")} disabled={!!payAct.disabled} title={payAct.disabledReason}
-                    style={{ padding: "10px", borderRadius: 7, fontWeight: 700, fontSize: 13, cursor: payAct.disabled ? "not-allowed" : "pointer", background: canPay ? "white" : "rgba(255,255,255,0.15)", color: canPay ? "black" : "rgba(255,255,255,0.3)", border: "none", opacity: payAct.disabled ? 0.5 : 1 }}>
+                    style={{ padding: "10px", borderRadius: 0, fontWeight: 700, fontSize: 13, cursor: payAct.disabled ? "not-allowed" : "pointer", background: canPay ? "white" : "rgba(255,255,255,0.15)", color: canPay ? "black" : "rgba(255,255,255,0.3)", border: "none", opacity: payAct.disabled ? 0.5 : 1 }}>
                     {canPay ? `✓ Pay $${payment.amount}` : `Pay $${payment.amount} (need $${stillNeed} more)`}
                   </button>
                 )}
                 {bkAct && (
                   <button onClick={() => act("declare_bankruptcy")}
-                    style={{ padding: "8px", borderRadius: 7, fontSize: 12, cursor: "pointer", background: "transparent", color: "#fca5a5", border: "1px solid rgba(239,68,68,0.35)" }}>
+                    style={{ padding: "8px", borderRadius: 0, fontSize: 12, cursor: "pointer", background: "transparent", color: "#fca5a5", border: "1px solid rgba(239,68,68,0.35)" }}>
                     Declare Bankruptcy — forfeit all assets
                   </button>
                 )}
@@ -1124,7 +1093,7 @@ export default function GamePage() {
             {primaryActions.filter(a => a.id !== "roll_dice" && a.id !== "buy_property" && a.id !== "decline_property").map(a => (
               <button key={a.id + JSON.stringify(a.params)} onClick={() => act(a.id, a.params ?? {})} disabled={a.disabled} title={a.disabledReason}
                 style={{
-                  padding: "12px", borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: a.disabled ? "not-allowed" : "pointer", opacity: a.disabled ? 0.4 : 1,
+                  padding: "12px", borderRadius: 0, fontWeight: 700, fontSize: 13, cursor: a.disabled ? "not-allowed" : "pointer", opacity: a.disabled ? 0.4 : 1,
                   background: a.style === "primary" ? "white" : a.style === "danger" ? "#dc2626" : "transparent",
                   color: a.style === "primary" ? "black" : "white",
                   border: a.style === "secondary" ? "1px solid rgba(255,255,255,0.2)" : "none",
@@ -1138,7 +1107,7 @@ export default function GamePage() {
         {/* Trade button — always available on your turn when others alive */}
         {myTurn && !gs.isOver && gs.players.filter(p => !p.isBankrupt && p.seatIndex !== seatIndex).length > 0 && (
           <button onClick={() => { setTradeOpen(true); setTradeTarget(null); }}
-            style={{ padding: "10px", borderRadius: 8, fontSize: 12, fontWeight: 600, cursor: "pointer", background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.4)", color: "#a5b4fc" }}>
+            style={{ padding: "10px", borderRadius: 0, fontSize: 12, fontWeight: 600, cursor: "pointer", background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.4)", color: "#a5b4fc" }}>
             🤝 Propose Trade
           </button>
         )}
@@ -1151,7 +1120,7 @@ export default function GamePage() {
               ··· options
             </button>
             {showDangerMenu && (
-              <div style={{ position: "absolute", bottom: "calc(100% + 4px)", right: 0, background: "#1a1a1a", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 8, padding: 8, zIndex: 50, display: "flex", flexDirection: "column", gap: 6, minWidth: 200 }}>
+              <div style={{ position: "absolute", bottom: "calc(100% + 4px)", right: 0, background: "#1a1a1a", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 0, padding: 8, zIndex: 50, display: "flex", flexDirection: "column", gap: 6, minWidth: 200 }}>
                 {/* Bot speed control */}
                 <div>
                   <div style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 4, padding: "0 4px" }}>Bot Speed</div>
@@ -1159,10 +1128,10 @@ export default function GamePage() {
                     {([ ["fast", "⚡ Turbo"], ["normal", "⏱ Normal"], ["slow", "🐢 Slow"], ["very_slow", "🔬 Study"] ] as const).map(([level, label]) => (
                       <button key={level}
                         onClick={() => { setBotSpeed(level); act("set_bot_speed", { level }); }}
-                        style={{ padding: "5px 8px", borderRadius: 5, fontSize: 10, cursor: "pointer", textAlign: "center",
+                        style={{ padding: "5px 8px", borderRadius: 0, fontSize: 10, cursor: "pointer", textAlign: "center",
                           background: botSpeed === level ? "rgba(192,154,72,0.2)" : "transparent",
                           border: botSpeed === level ? "1px solid rgba(192,154,72,0.6)" : "1px solid rgba(255,255,255,0.1)",
-                          color: botSpeed === level ? "#c09a48" : "rgba(255,255,255,0.5)" }}>
+                          color: botSpeed === level ? "#818cf8" : "rgba(255,255,255,0.5)" }}>
                         {label}
                       </button>
                     ))}
@@ -1171,18 +1140,18 @@ export default function GamePage() {
                 <div style={{ borderTop: "1px solid rgba(255,255,255,0.07)", paddingTop: 4, display: "flex", flexDirection: "column", gap: 4 }}>
                   {/* AI takeover toggle */}
                   <button onClick={() => { setAiTakeover(v => { const next = !v; act("set_ai_takeover", { enabled: next }); return next; }); setShowDangerMenu(false); }}
-                    style={{ padding: "7px 12px", borderRadius: 5, fontSize: 11, cursor: "pointer", background: aiTakeover ? "rgba(99,102,241,0.15)" : "transparent", border: "1px solid rgba(99,102,241,0.3)", color: "#a5b4fc", textAlign: "left" }}>
+                    style={{ padding: "7px 12px", borderRadius: 0, fontSize: 11, cursor: "pointer", background: aiTakeover ? "rgba(99,102,241,0.15)" : "transparent", border: "1px solid rgba(99,102,241,0.3)", color: "#a5b4fc", textAlign: "left" }}>
                     🤖 {aiTakeover ? "Disable AI takeover" : "Let AI play for me"}
                   </button>
                   {!gs.players[seatIndex]?.isBankrupt && (
                     <button onClick={() => { setShowDangerMenu(false); if (confirm("Resign? You will be eliminated and assets returned to the bank.")) act("resign", {}); }}
-                      style={{ padding: "7px 12px", borderRadius: 5, fontSize: 11, cursor: "pointer", background: "transparent", border: "1px solid rgba(239,68,68,0.3)", color: "rgba(239,68,68,0.7)", textAlign: "left" }}>
+                      style={{ padding: "7px 12px", borderRadius: 0, fontSize: 11, cursor: "pointer", background: "transparent", border: "1px solid rgba(239,68,68,0.3)", color: "rgba(239,68,68,0.7)", textAlign: "left" }}>
                       🏳 Resign
                     </button>
                   )}
                   {seatIndex === 0 && (
                     <button onClick={() => { setShowDangerMenu(false); if (confirm("End the game now? Winner decided by net worth.")) act("force_end", {}); }}
-                      style={{ padding: "7px 12px", borderRadius: 5, fontSize: 11, cursor: "pointer", background: "transparent", border: "1px solid rgba(239,68,68,0.15)", color: "rgba(239,68,68,0.45)", textAlign: "left" }}>
+                      style={{ padding: "7px 12px", borderRadius: 0, fontSize: 11, cursor: "pointer", background: "transparent", border: "1px solid rgba(239,68,68,0.15)", color: "rgba(239,68,68,0.45)", textAlign: "left" }}>
                       End Game
                     </button>
                   )}
@@ -1193,7 +1162,7 @@ export default function GamePage() {
         )}
 
         {wsError && (
-          <div style={{ padding: "8px 12px", borderRadius: 8, background: "rgba(127,29,29,0.5)", border: "1px solid rgba(239,68,68,0.3)", fontSize: 11, color: "#fca5a5" }}>⚠ {wsError}</div>
+          <div style={{ padding: "8px 12px", borderRadius: 0, background: "rgba(127,29,29,0.5)", border: "1px solid rgba(239,68,68,0.3)", fontSize: 11, color: "#fca5a5" }}>⚠ {wsError}</div>
         )}
 
         {/* Management actions — split into Build/Sell and Mortgage */}
@@ -1206,7 +1175,7 @@ export default function GamePage() {
             const isMort  = a.id === "mortgage";
             const isUnmort = a.id === "unmortgage";
             return {
-              padding: "7px 10px", borderRadius: 6, fontSize: 11,
+              padding: "7px 10px", borderRadius: 0, fontSize: 11,
               cursor: a.disabled ? "not-allowed" : "pointer",
               opacity: a.disabled ? 0.4 : 1,
               background: isBuild  ? "rgba(74,222,128,0.08)"
@@ -1227,7 +1196,7 @@ export default function GamePage() {
             };
           };
           return (
-            <div style={{ border: "1px solid rgba(255,255,255,0.1)", borderRadius: 8, overflow: "hidden" }}>
+            <div style={{ border: "1px solid rgba(255,255,255,0.1)", borderRadius: 0, overflow: "hidden" }}>
               {buildSell.length > 0 && (
                 <div style={{ padding: "10px 12px", borderBottom: mortgageActions.length > 0 ? "1px solid rgba(255,255,255,0.07)" : undefined }}>
                   <div style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 7 }}>Build / Sell</div>
@@ -1271,7 +1240,7 @@ export default function GamePage() {
         return (
           <div style={{ position: "fixed", inset: 0, zIndex: 200, background: "rgba(0,0,0,0.75)", display: "flex", alignItems: "center", justifyContent: "center", padding: 16 }}
             onClick={e => e.target === e.currentTarget && setTradeOpen(false)}>
-            <div style={{ width: "min(96vw, 560px)", background: "#111", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 12, overflow: "hidden" }}>
+            <div style={{ width: "min(96vw, 560px)", background: "#111", border: "1px solid rgba(255,255,255,0.15)", borderRadius: 0, overflow: "hidden" }}>
 
               {/* Header */}
               <div style={{ padding: "14px 18px", borderBottom: "1px solid rgba(255,255,255,0.08)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -1287,7 +1256,7 @@ export default function GamePage() {
                   <div style={{ display: "flex", gap: 8 }}>
                     {opponents.map(p => (
                       <button key={p.seatIndex} onClick={() => { setTradeTarget(p.seatIndex); setTradeRequested([]); }}
-                        style={{ flex: 1, padding: "8px", borderRadius: 8, cursor: "pointer", fontWeight: tradeTarget === p.seatIndex ? 700 : 400, background: tradeTarget === p.seatIndex ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.04)", border: tradeTarget === p.seatIndex ? "1px solid rgba(255,255,255,0.3)" : "1px solid rgba(255,255,255,0.08)", color: tradeTarget === p.seatIndex ? "white" : "rgba(255,255,255,0.5)" }}>
+                        style={{ flex: 1, padding: "8px", borderRadius: 0, cursor: "pointer", fontWeight: tradeTarget === p.seatIndex ? 700 : 400, background: tradeTarget === p.seatIndex ? "rgba(255,255,255,0.12)" : "rgba(255,255,255,0.04)", border: tradeTarget === p.seatIndex ? "1px solid rgba(255,255,255,0.3)" : "1px solid rgba(255,255,255,0.08)", color: tradeTarget === p.seatIndex ? "white" : "rgba(255,255,255,0.5)" }}>
                         <div style={{ fontSize: 16, marginBottom: 2 }}>{buildPieceMap(gs.players.map(q => ({ seatIndex: q.seatIndex, isBot: q.seatIndex !== seatIndex })), humanPiece)[p.seatIndex] ?? "🎲"}</div>
                         <div style={{ fontSize: 12 }}>{p.name}</div>
                       </button>
@@ -1306,7 +1275,7 @@ export default function GamePage() {
                         <div style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", marginBottom: 4 }}>Cash</div>
                         <input type="number" min={0} max={me?.cash ?? 0} value={tradeCashOffer} onChange={e => setTradeCashOffer(e.target.value)}
                           placeholder="$0"
-                          style={{ width: "100%", padding: "6px 8px", borderRadius: 6, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "white", fontSize: 12, boxSizing: "border-box" }} />
+                          style={{ width: "100%", padding: "6px 8px", borderRadius: 0, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "white", fontSize: 12, boxSizing: "border-box" }} />
                         {me && <div style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", marginTop: 2 }}>You have ${me.cash.toLocaleString()}</div>}
                       </div>
 
@@ -1319,7 +1288,7 @@ export default function GamePage() {
                             const isMort = me?.mortgaged.includes(pos);
                             return (
                               <button key={pos} onClick={() => toggleAsset(tradeOffered, setTradeOffered, { type: "property", position: pos })}
-                                style={{ width: "100%", textAlign: "left", padding: "5px 8px", marginBottom: 4, borderRadius: 6, fontSize: 11, cursor: "pointer", background: selected ? "rgba(248,113,113,0.15)" : "rgba(255,255,255,0.04)", border: selected ? "1px solid rgba(248,113,113,0.5)" : "1px solid rgba(255,255,255,0.08)", color: selected ? "#fca5a5" : "rgba(255,255,255,0.6)" }}>
+                                style={{ width: "100%", textAlign: "left", padding: "5px 8px", marginBottom: 4, borderRadius: 0, fontSize: 11, cursor: "pointer", background: selected ? "rgba(248,113,113,0.15)" : "rgba(255,255,255,0.04)", border: selected ? "1px solid rgba(248,113,113,0.5)" : "1px solid rgba(255,255,255,0.08)", color: selected ? "#fca5a5" : "rgba(255,255,255,0.6)" }}>
                                 {sq.name}{isMort ? " ⚠MORT" : ""}
                               </button>
                             );
@@ -1327,7 +1296,7 @@ export default function GamePage() {
 
                       {me && me.goojfCards > 0 && (
                         <button onClick={() => toggleAsset(tradeOffered, setTradeOffered, { type: "goojf" })}
-                          style={{ width: "100%", textAlign: "left", padding: "5px 8px", marginTop: 4, borderRadius: 6, fontSize: 11, cursor: "pointer", background: tradeOffered.some(a => a.type === "goojf") ? "rgba(248,113,113,0.15)" : "rgba(255,255,255,0.04)", border: tradeOffered.some(a => a.type === "goojf") ? "1px solid rgba(248,113,113,0.5)" : "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.6)" }}>
+                          style={{ width: "100%", textAlign: "left", padding: "5px 8px", marginTop: 4, borderRadius: 0, fontSize: 11, cursor: "pointer", background: tradeOffered.some(a => a.type === "goojf") ? "rgba(248,113,113,0.15)" : "rgba(255,255,255,0.04)", border: tradeOffered.some(a => a.type === "goojf") ? "1px solid rgba(248,113,113,0.5)" : "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.6)" }}>
                           🃏 Get Out of Jail Free
                         </button>
                       )}
@@ -1341,7 +1310,7 @@ export default function GamePage() {
                         <div style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", marginBottom: 4 }}>Cash</div>
                         <input type="number" min={0} max={target?.cash ?? 0} value={tradeCashRequest} onChange={e => setTradeCashRequest(e.target.value)}
                           placeholder="$0"
-                          style={{ width: "100%", padding: "6px 8px", borderRadius: 6, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "white", fontSize: 12, boxSizing: "border-box" }} />
+                          style={{ width: "100%", padding: "6px 8px", borderRadius: 0, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", color: "white", fontSize: 12, boxSizing: "border-box" }} />
                         {target && <div style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", marginTop: 2 }}>{target.name} has ${target.cash.toLocaleString()}</div>}
                       </div>
 
@@ -1354,7 +1323,7 @@ export default function GamePage() {
                             const isMort = target?.mortgaged.includes(pos);
                             return (
                               <button key={pos} onClick={() => toggleAsset(tradeRequested, setTradeRequested, { type: "property", position: pos })}
-                                style={{ width: "100%", textAlign: "left", padding: "5px 8px", marginBottom: 4, borderRadius: 6, fontSize: 11, cursor: "pointer", background: selected ? "rgba(74,222,128,0.15)" : "rgba(255,255,255,0.04)", border: selected ? "1px solid rgba(74,222,128,0.5)" : "1px solid rgba(255,255,255,0.08)", color: selected ? "#86efac" : "rgba(255,255,255,0.6)" }}>
+                                style={{ width: "100%", textAlign: "left", padding: "5px 8px", marginBottom: 4, borderRadius: 0, fontSize: 11, cursor: "pointer", background: selected ? "rgba(74,222,128,0.15)" : "rgba(255,255,255,0.04)", border: selected ? "1px solid rgba(74,222,128,0.5)" : "1px solid rgba(255,255,255,0.08)", color: selected ? "#86efac" : "rgba(255,255,255,0.6)" }}>
                                 {sq.name}{isMort ? " ⚠MORT" : ""}
                               </button>
                             );
@@ -1362,7 +1331,7 @@ export default function GamePage() {
 
                       {target && target.goojfCards > 0 && (
                         <button onClick={() => toggleAsset(tradeRequested, setTradeRequested, { type: "goojf" })}
-                          style={{ width: "100%", textAlign: "left", padding: "5px 8px", marginTop: 4, borderRadius: 6, fontSize: 11, cursor: "pointer", background: tradeRequested.some(a => a.type === "goojf") ? "rgba(74,222,128,0.15)" : "rgba(255,255,255,0.04)", border: tradeRequested.some(a => a.type === "goojf") ? "1px solid rgba(74,222,128,0.5)" : "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.6)" }}>
+                          style={{ width: "100%", textAlign: "left", padding: "5px 8px", marginTop: 4, borderRadius: 0, fontSize: 11, cursor: "pointer", background: tradeRequested.some(a => a.type === "goojf") ? "rgba(74,222,128,0.15)" : "rgba(255,255,255,0.04)", border: tradeRequested.some(a => a.type === "goojf") ? "1px solid rgba(74,222,128,0.5)" : "1px solid rgba(255,255,255,0.08)", color: "rgba(255,255,255,0.6)" }}>
                           🃏 Get Out of Jail Free
                         </button>
                       )}
@@ -1372,7 +1341,7 @@ export default function GamePage() {
 
                 {tradeTarget !== null && (
                   <button onClick={() => { if (window.confirm("Send this trade offer?")) buildAndSendTrade(); }}
-                    style={{ width: "100%", padding: "12px", marginTop: 16, borderRadius: 8, fontWeight: 700, fontSize: 13, cursor: "pointer", background: "rgba(99,102,241,0.25)", border: "1px solid rgba(99,102,241,0.6)", color: "#a5b4fc" }}>
+                    style={{ width: "100%", padding: "12px", marginTop: 16, borderRadius: 0, fontWeight: 700, fontSize: 13, cursor: "pointer", background: "rgba(99,102,241,0.25)", border: "1px solid rgba(99,102,241,0.6)", color: "#a5b4fc" }}>
                     Send Offer →
                   </button>
                 )}
@@ -1381,6 +1350,156 @@ export default function GamePage() {
           </div>
         );
       })()}
+
+      {/* ── Floating Ledger Window ── */}
+      {ledgerOpen && gs && (() => {
+        const ledgerPlayer = ledgerSeat !== null ? gs.players.find(p => p.seatIndex === ledgerSeat) : null;
+        const playerName = ledgerPlayer?.name ?? null;
+        const pColor = ledgerSeat !== null ? PLAYER_COLORS[ledgerSeat % PLAYER_COLORS.length] : "white";
+        const playerDays = playerName ? ledger.filter(d => d.playerName === playerName) : ledger;
+        let totalDebit = 0, totalCredit = 0;
+        playerDays.forEach(d => d.entries.forEach(e => {
+          if (e.debit) totalDebit += e.debit;
+          if (e.credit) totalCredit += e.credit;
+        }));
+        const net = totalCredit - totalDebit;
+        const title = (
+          <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {ledgerPlayer && <span style={{ width: 11, height: 11, borderRadius: "50%", background: pColor, display: "inline-block", flexShrink: 0 }} />}
+            <span>{ledgerPlayer ? `${ledgerPlayer.name} — Ledger` : "Full Game Ledger"}</span>
+            <span style={{ fontSize: 10, color: "#e07070", fontVariantNumeric: "tabular-nums", marginLeft: 8 }}>−${totalDebit.toLocaleString()}</span>
+            <span style={{ fontSize: 10, color: "#7ec87e", fontVariantNumeric: "tabular-nums" }}>+${totalCredit.toLocaleString()}</span>
+            <span style={{ fontSize: 10, fontWeight: 700, color: net >= 0 ? "#7ec87e" : "#e07070", fontVariantNumeric: "tabular-nums" }}>net {net >= 0 ? "+" : ""}{net.toLocaleString()}</span>
+          </span>
+        );
+        return (
+          <FloatingWindow
+            key={`ledger-${ledgerSeat}`}
+            title={title}
+            initialX={Math.max(20, window.innerWidth / 2 - 280)}
+            initialY={60}
+            initialW={560}
+            initialH={520}
+            onClose={() => setLedgerOpen(false)}
+            zIndex={500}
+          >
+            {/* Column headers */}
+            <div style={{ display: "flex", padding: "5px 16px", borderBottom: "1px solid rgba(255,255,255,0.07)", background: "rgba(255,255,255,0.02)", position: "sticky", top: 0 }}>
+              <span style={{ width: 48, fontSize: 9, color: "rgba(255,255,255,0.3)", textTransform: "uppercase", letterSpacing: 0.8 }}>Turn</span>
+              <span style={{ flex: 1, fontSize: 9, color: "rgba(255,255,255,0.3)", textTransform: "uppercase", letterSpacing: 0.8 }}>Description</span>
+              <span style={{ width: 76, fontSize: 9, color: "#c45b55", textTransform: "uppercase", letterSpacing: 0.8, textAlign: "right" }}>Debit</span>
+              <span style={{ width: 76, fontSize: 9, color: "#6ea850", textTransform: "uppercase", letterSpacing: 0.8, textAlign: "right" }}>Credit</span>
+            </div>
+            {playerDays.length === 0
+              ? <p style={{ fontSize: 13, color: "rgba(255,255,255,0.3)", fontStyle: "italic", margin: "40px auto", textAlign: "center" }}>No transactions yet.</p>
+              : playerDays.map((day, di) => (
+                <div key={di} style={{ borderBottom: "1px solid rgba(255,255,255,0.04)" }}>
+                  <div style={{ display: "flex", alignItems: "baseline", gap: 8, padding: "6px 16px 3px", background: "rgba(255,255,255,0.02)" }}>
+                    <span style={{ fontSize: 9, fontWeight: 700, color: "var(--accent)", fontVariantNumeric: "tabular-nums", width: 48 }}>T{day.turn + 1}</span>
+                    <span style={{ fontSize: 11, color: "rgba(255,255,255,0.65)", flex: 1 }}>{day.playerName}</span>
+                    <span style={{ fontSize: 11, color: "rgba(255,255,255,0.3)", fontVariantNumeric: "tabular-nums" }}>{DICE_FACE[day.d1]}{DICE_FACE[day.d2]}={day.d1 + day.d2}</span>
+                  </div>
+                  {day.entries.map((entry, ei) => (
+                    <div key={ei} style={{ display: "flex", alignItems: "baseline", padding: "2px 16px" }}>
+                      <span style={{ width: 48 }} />
+                      <span style={{ flex: 1, fontSize: 11, color: "rgba(255,255,255,0.6)" }}>{entry.desc}</span>
+                      <span style={{ width: 76, fontSize: 11, color: entry.debit ? "#e07070" : "transparent", fontVariantNumeric: "tabular-nums", textAlign: "right" }}>
+                        {entry.debit ? `$${entry.debit.toLocaleString()}` : ""}
+                      </span>
+                      <span style={{ width: 76, fontSize: 11, color: entry.credit ? "#7ec87e" : "transparent", fontVariantNumeric: "tabular-nums", textAlign: "right" }}>
+                        {entry.credit ? `$${entry.credit.toLocaleString()}` : ""}
+                      </span>
+                    </div>
+                  ))}
+                  {day.entries.length === 0 && <div style={{ padding: "2px 16px 5px", paddingLeft: 64, fontSize: 10, color: "rgba(255,255,255,0.18)", fontStyle: "italic" }}>—</div>}
+                </div>
+              ))
+            }
+          </FloatingWindow>
+        );
+      })()}
+
+      {/* ── Floating Trade Offer Windows ── */}
+      {gs && (gs.pendingTrades ?? [])
+        .filter(t => t.toSeat === seatIndex && t.status === "pending" && openTradeWindows.includes(t.id))
+        .map((trade, idx) => {
+          const from = gs.players.find(p => p.seatIndex === trade.fromSeat);
+          const fromColor = PLAYER_COLORS[trade.fromSeat % PLAYER_COLORS.length];
+          const impact = tradeImpactText(trade, seatIndex, gameState as import("@/lib/game/types").GameState);
+
+          function AssetList({ assets, label, color }: { assets: typeof trade.offered; label: string; color: string }) {
+            return (
+              <div>
+                <div style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 6 }}>{label}</div>
+                {assets.length === 0 && <div style={{ fontSize: 11, color: "rgba(255,255,255,0.22)", fontStyle: "italic" }}>Nothing</div>}
+                {assets.map((a, i) => {
+                  if (a.type === "property" && a.position !== undefined) {
+                    const sq = BOARD[a.position];
+                    return (
+                      <button key={i} onClick={() => setSelectedSquare(a.position!)}
+                        style={{ display: "block", width: "100%", textAlign: "left", padding: "4px 8px", marginBottom: 3, fontSize: 11, color, background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)", cursor: "pointer" }}>
+                        🏠 {sq?.name ?? `Square ${a.position}`}
+                        {sq?.price && <span style={{ fontSize: 10, color: "rgba(255,255,255,0.35)", marginLeft: 8 }}>${sq.price}</span>}
+                      </button>
+                    );
+                  }
+                  if (a.type === "cash") return <div key={i} style={{ fontSize: 11, color, padding: "4px 8px", marginBottom: 3 }}>💵 ${a.amount?.toLocaleString()}</div>;
+                  if (a.type === "goojf") return <div key={i} style={{ fontSize: 11, color, padding: "4px 8px", marginBottom: 3 }}>🃏 Get Out of Jail Free</div>;
+                  return null;
+                })}
+              </div>
+            );
+          }
+
+          return (
+            <FloatingWindow
+              key={trade.id}
+              title={
+                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <span style={{ width: 10, height: 10, borderRadius: "50%", background: fromColor, display: "inline-block" }} />
+                  <span>🤝 Trade from {from?.name}</span>
+                </span>
+              }
+              initialX={160 + idx * 30}
+              initialY={100 + idx * 30}
+              initialW={440}
+              initialH={380}
+              onClose={() => setOpenTradeWindows(s => s.filter(id => id !== trade.id))}
+              zIndex={510 + idx}
+            >
+              <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 14 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  {/* offered = what THEY give YOU */}
+                  <AssetList assets={trade.offered} label="They give you" color="#4ade80" />
+                  {/* requested = what THEY want FROM YOU */}
+                  <AssetList assets={trade.requested} label="You give them" color="#f87171" />
+                </div>
+
+                {impact.warnings.length > 0 && (
+                  <div style={{ padding: "8px 10px", background: "rgba(251,191,36,0.08)", border: "1px solid rgba(251,191,36,0.25)" }}>
+                    {impact.warnings.map((w, i) => <div key={i} style={{ fontSize: 11, color: "#fbbf24" }}>{w}</div>)}
+                  </div>
+                )}
+
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button onClick={() => confirmAct("Accept this trade?", "trade_accept", { tradeId: trade.id })}
+                    style={{ flex: 1, padding: "10px", fontWeight: 700, fontSize: 12, cursor: "pointer", background: "rgba(74,222,128,0.2)", border: "1px solid rgba(74,222,128,0.5)", color: "#4ade80" }}>
+                    Accept
+                  </button>
+                  <button onClick={() => confirmAct("Reject this trade?", "trade_reject", { tradeId: trade.id })}
+                    style={{ flex: 1, padding: "10px", fontWeight: 600, fontSize: 12, cursor: "pointer", background: "transparent", border: "1px solid rgba(255,255,255,0.15)", color: "rgba(255,255,255,0.5)" }}>
+                    Reject
+                  </button>
+                </div>
+
+                <div style={{ fontSize: 10, color: "rgba(255,255,255,0.2)", textAlign: "center" }}>
+                  Click a property above to highlight it on the board
+                </div>
+              </div>
+            </FloatingWindow>
+          );
+        })
+      }
     </main>
   );
 }
