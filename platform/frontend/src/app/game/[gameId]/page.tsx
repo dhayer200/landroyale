@@ -339,7 +339,9 @@ export default function GamePage() {
 
   function act(action: string, params: Record<string, unknown> = {}) {
     setWsError(null);
-    send(action, params);
+    if (!send(action, params)) {
+      setWsError("Not connected to game server — try refreshing the page");
+    }
   }
 
   function confirmAct(msg: string, action: string, params: Record<string, unknown> = {}) {

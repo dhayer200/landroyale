@@ -3,7 +3,14 @@
 import { useEffect, useRef, useCallback } from "react";
 import type { GameEvent } from "@/lib/game/types";
 
-const WS_BASE = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:3000";
+/** Use the page's host in the browser so prod never bakes in localhost from dev .env. */
+function wsBase(): string {
+  if (typeof window !== "undefined") {
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    return `${proto}//${window.location.host}`;
+  }
+  return process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:3000";
+}
 
 const SECRET_KEY = (gameId: string, seat: number) => `lr_secret_${gameId}_${seat}`;
 
@@ -32,7 +39,7 @@ export function useGameSocket(
       let secret = "";
       try { secret = localStorage.getItem(SECRET_KEY(gameId, seatIndex)) ?? ""; } catch { /* SSR */ }
 
-      const url = `${WS_BASE}/ws/game/${gameId}/${seatIndex}${secret ? `?secret=${secret}` : ""}`;
+      const url = `${wsBase()}/ws/game/${gameId}/${seatIndex}${secret ? `?secret=${secret}` : ""}`;
       console.log(`[WS] connecting seat=${seatIndex} secret=${secret ? "✓" : "NONE"} v=${wsVersion}`);
       const ws = new WebSocket(url);
       wsRef.current = ws;
@@ -65,7 +72,9 @@ export function useGameSocket(
   const send = useCallback((action: string, params: Record<string, unknown> = {}) => {
     if (wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify({ action, ...params }));
+      return true;
     }
+    return false;
   }, []);
 
   return { send };
