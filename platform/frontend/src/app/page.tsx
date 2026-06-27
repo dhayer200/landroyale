@@ -18,7 +18,7 @@ export default function HomePage() {
 
       {/* Nav */}
       <nav style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 24px", borderBottom: "1px solid var(--border)" }}>
-        <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: -0.3, fontFamily: "var(--font-serif)", color: "var(--text)" }}>Land Royale</span>
+        <span style={{ fontSize: 17, fontWeight: 700, letterSpacing: -0.3, fontFamily: "var(--font-sans)", color: "var(--text)" }}>Land Royale</span>
         <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
           <Link href="/rules"       style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>Rules</Link>
           <Link href="/leaderboard" style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>Leaderboard</Link>
@@ -36,7 +36,7 @@ export default function HomePage() {
         {/* Center — play hub */}
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <div style={{ marginBottom: 8 }}>
-            <h1 style={{ fontSize: 30, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4, fontFamily: "var(--font-serif)", color: "var(--text)" }}>Land Royale</h1>
+            <h1 style={{ fontSize: 30, fontWeight: 800, letterSpacing: -0.5, marginBottom: 4, fontFamily: "var(--font-sans)", color: "var(--text)" }}>Land Royale</h1>
             <p style={{ fontSize: 13, color: "var(--text-faint)" }}>Property trading · Every game rated</p>
           </div>
 
@@ -45,7 +45,7 @@ export default function HomePage() {
 
             <Link href="/lobby/create" style={{ textDecoration: "none" }}>
               <div className="tile-card"
-                style={{ borderRadius: 4, padding: "20px", cursor: "pointer", background: "var(--surface)", border: "1px solid var(--border)", transition: "background 0.12s, border-color 0.12s", display: "block" }}
+                style={{ borderRadius: 0, padding: "20px", cursor: "pointer", background: "var(--surface)", border: "1px solid var(--border)", transition: "background 0.12s, border-color 0.12s", display: "block" }}
                 onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.background = "var(--surface-2)"; (e.currentTarget as HTMLDivElement).style.borderColor = "var(--text-faint)"; }}
                 onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.background = "var(--surface)"; (e.currentTarget as HTMLDivElement).style.borderColor = "var(--border)"; }}>
                 <div style={{ fontSize: 24, marginBottom: 8 }}>🤖</div>
@@ -56,7 +56,7 @@ export default function HomePage() {
 
             <Link href="/queue" style={{ textDecoration: "none" }}>
               <div
-                style={{ borderRadius: 4, padding: "20px", cursor: "pointer", background: "var(--accent-soft)", border: "1px solid var(--accent)", transition: "background 0.12s, border-color 0.12s", display: "block" }}
+                style={{ borderRadius: 0, padding: "20px", cursor: "pointer", background: "var(--accent-soft)", border: "1px solid var(--accent)", transition: "background 0.12s, border-color 0.12s", display: "block" }}
                 onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.filter = "brightness(1.08)"; }}
                 onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.filter = ""; }}>
                 <div style={{ fontSize: 24, marginBottom: 8 }}>🔍</div>
@@ -67,7 +67,7 @@ export default function HomePage() {
 
             <Link href="/lobby/create" style={{ textDecoration: "none" }}>
               <div
-                style={{ borderRadius: 4, padding: "20px", cursor: "pointer", background: "var(--surface)", border: "1px solid var(--border-soft)", transition: "background 0.12s, border-color 0.12s", display: "block" }}
+                style={{ borderRadius: 0, padding: "20px", cursor: "pointer", background: "var(--surface)", border: "1px solid var(--border-soft)", transition: "background 0.12s, border-color 0.12s", display: "block" }}
                 onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.background = "var(--surface-2)"; (e.currentTarget as HTMLDivElement).style.borderColor = "var(--border)"; }}
                 onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.background = "var(--surface)"; (e.currentTarget as HTMLDivElement).style.borderColor = "var(--border-soft)"; }}>
                 <div style={{ fontSize: 22, marginBottom: 6 }}>🔒</div>
@@ -78,7 +78,7 @@ export default function HomePage() {
 
             <Link href="/lobby/join" style={{ textDecoration: "none" }}>
               <div
-                style={{ borderRadius: 4, padding: "20px", cursor: "pointer", background: "var(--surface)", border: "1px solid var(--border-soft)", transition: "background 0.12s, border-color 0.12s", display: "block" }}
+                style={{ borderRadius: 0, padding: "20px", cursor: "pointer", background: "var(--surface)", border: "1px solid var(--border-soft)", transition: "background 0.12s, border-color 0.12s", display: "block" }}
                 onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.background = "var(--surface-2)"; (e.currentTarget as HTMLDivElement).style.borderColor = "var(--border)"; }}
                 onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.background = "var(--surface)"; (e.currentTarget as HTMLDivElement).style.borderColor = "var(--border-soft)"; }}>
                 <div style={{ fontSize: 22, marginBottom: 6 }}>🔗</div>

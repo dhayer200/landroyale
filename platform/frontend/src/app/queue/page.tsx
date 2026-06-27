@@ -89,7 +89,7 @@ export default function QueuePage() {
               <label style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", textTransform: "uppercase", letterSpacing: 1, display: "block", marginBottom: 6 }}>Your name</label>
               <input value={name} onChange={e => setName(e.target.value)} placeholder="Display name"
                 onKeyDown={e => e.key === "Enter" && join()} autoFocus={!name}
-                style={{ width: "100%", padding: "11px 12px", borderRadius: 8, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", fontSize: 14, outline: "none", boxSizing: "border-box" }} />
+                style={{ width: "100%", padding: "11px 12px", borderRadius: 0, background: "var(--surface)", border: "1px solid var(--border)", color: "var(--text)", fontSize: 14, outline: "none", boxSizing: "border-box" }} />
             </div>
 
             <div style={{ marginBottom: 24 }}>
@@ -97,7 +97,7 @@ export default function QueuePage() {
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
                 {(["1v1", "ffa4"] as Mode[]).map(m => (
                   <button key={m} onClick={() => setMode(m)} style={{
-                    padding: "12px", borderRadius: 8, fontSize: 14, cursor: "pointer", fontWeight: 600,
+                    padding: "12px", borderRadius: 0, fontSize: 14, cursor: "pointer", fontWeight: 600,
                     background: mode === m ? "var(--surface-2)" : "var(--surface)",
                     border: mode === m ? "1px solid rgba(255,255,255,0.3)" : "1px solid var(--surface-2)",
                     color: mode === m ? "var(--text)" : "rgba(255,255,255,0.5)",
@@ -111,7 +111,7 @@ export default function QueuePage() {
 
             {error && <p style={{ fontSize: 12, color: "var(--danger)", marginBottom: 12 }}>{error}</p>}
 
-            <button onClick={join} style={{ width: "100%", padding: "14px", borderRadius: 10, fontSize: 15, fontWeight: 800, cursor: "pointer", background: "var(--accent)", color: "var(--button-primary-text)", border: "none" }}>
+            <button onClick={join} style={{ width: "100%", padding: "14px", borderRadius: 0, fontSize: 15, fontWeight: 800, cursor: "pointer", background: "var(--accent)", color: "var(--button-primary-text)", border: "none" }}>
               Join Queue
             </button>
           </>

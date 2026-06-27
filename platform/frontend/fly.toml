@@ -1,0 +1,31 @@
+app = "monopolyiq"
+primary_region = "iad"
+
+[build]
+dockerfile = "Dockerfile"
+
+[env]
+NODE_ENV = "production"
+PORT = "3000"
+HOSTNAME = "0.0.0.0"
+DB_PORT = "5432"
+DB_NAME = "monopolyiq"
+DB_USER = "postgres"
+
+[http_service]
+internal_port = 3000
+force_https = true
+auto_stop_machines = "suspend"
+auto_start_machines = true
+min_machines_running = 1
+
+[[http_service.checks]]
+grace_period = "30s"
+interval = "15s"
+method = "GET"
+path = "/api/health"
+timeout = "10s"
+
+[machine]
+cpus = 1
+memory_mb = 512

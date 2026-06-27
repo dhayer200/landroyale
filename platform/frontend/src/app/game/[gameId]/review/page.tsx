@@ -70,7 +70,7 @@ export default function ReviewPage() {
       {/* Accuracy summary */}
       <div style={{
         display: "flex", alignItems: "center", gap: 28, background: "var(--bg-card)",
-        border: "1px solid var(--border)", borderRadius: 14, padding: "20px 24px", marginBottom: 24,
+        border: "1px solid var(--border)", borderRadius: 0, padding: "20px 24px", marginBottom: 24,
       }}>
         <AccuracyRing pct={accuracy} />
         <div style={{ flex: 1 }}>
@@ -94,7 +94,7 @@ export default function ReviewPage() {
 
       {/* Mistake list */}
       {mistakes.length === 0 ? (
-        <div style={{ padding: "20px", borderRadius: 10, background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.3)", textAlign: "center" }}>
+        <div style={{ padding: "20px", borderRadius: 0, background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.3)", textAlign: "center" }}>
           <div style={{ fontSize: 24, marginBottom: 6 }}>🎯</div>
           <div style={{ fontWeight: 700, color: "#4ade80" }}>No mistakes found</div>
           <div style={{ fontSize: 12, color: "rgba(255,255,255,0.4)", marginTop: 4 }}>Your decisions matched Elizabeth's recommendations</div>
@@ -107,7 +107,7 @@ export default function ReviewPage() {
           {mistakes.map((m, i) => (
             <div key={i} style={{
               background: "var(--bg-card)", border: `1px solid ${SEV_COLOR[m.severity]}40`,
-              borderLeft: `3px solid ${SEV_COLOR[m.severity]}`, borderRadius: 8, padding: "12px 14px",
+              borderLeft: `3px solid ${SEV_COLOR[m.severity]}`, borderRadius: 0, padding: "12px 14px",
             }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 6 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 8 }}>

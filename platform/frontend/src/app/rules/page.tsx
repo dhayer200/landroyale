@@ -41,7 +41,7 @@ export default function RulesPage() {
     <main style={{ minHeight: "100vh", background: "var(--bg)", color: "var(--text)" }}>
       {/* Nav */}
       <nav style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 24px", borderBottom: "1px solid var(--border)" }}>
-        <Link href="/" style={{ fontSize: 17, fontWeight: 700, letterSpacing: -0.3, fontFamily: "var(--font-serif)", color: "var(--text)", textDecoration: "none" }}>Land Royale</Link>
+        <Link href="/" style={{ fontSize: 17, fontWeight: 700, letterSpacing: -0.3, fontFamily: "var(--font-sans)", color: "var(--text)", textDecoration: "none" }}>Land Royale</Link>
         <div style={{ display: "flex", alignItems: "center", gap: 24 }}>
           <Link href="/leaderboard" style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>Leaderboard</Link>
           <Link href="/history"     style={{ fontSize: 13, color: "var(--text-muted)", textDecoration: "none" }}>History</Link>
@@ -57,7 +57,7 @@ export default function RulesPage() {
           <div style={{ fontSize: 10, fontWeight: 700, color: "var(--text-faint)", textTransform: "uppercase", letterSpacing: 1, marginBottom: 10 }}>Rules</div>
           {SECTIONS.map(s => (
             <button key={s} onClick={() => setActive(s)} style={{
-              display: "block", width: "100%", textAlign: "left", padding: "5px 10px", borderRadius: 4, marginBottom: 2,
+              display: "block", width: "100%", textAlign: "left", padding: "5px 10px", borderRadius: 0, marginBottom: 2,
               background: active === s ? "var(--accent-soft)" : "transparent",
               border: active === s ? "1px solid var(--accent)" : "1px solid transparent",
               color: active === s ? "var(--accent)" : "var(--text-muted)",
@@ -68,10 +68,10 @@ export default function RulesPage() {
 
         {/* Content */}
         <article style={{ flex: 1, minWidth: 0 }}>
-          <h1 style={{ fontFamily: "var(--font-serif)", fontSize: 28, fontWeight: 700, marginBottom: 4, color: "var(--text)" }}>
+          <h1 style={{ fontFamily: "var(--font-sans)", fontSize: 28, fontWeight: 700, marginBottom: 4, color: "var(--text)" }}>
             {active}
           </h1>
-          <div style={{ height: 2, width: 40, background: "var(--accent)", borderRadius: 1, marginBottom: 24 }} />
+          <div style={{ height: 2, width: 40, background: "var(--accent)", borderRadius: 0, marginBottom: 24 }} />
 
           {active === "Overview" && (
             <div>
@@ -153,7 +153,7 @@ export default function RulesPage() {
               <Rule title="Railroads">There are 4 railroads (North, East, South, West Line), each priced at $200 (mortgage value $100). Rent scales with how many railroads the owner holds — not houses.</Rule>
               <div style={{ margin: "12px 0 20px 0", display: "flex", flexDirection: "column", gap: 4 }}>
                 {[["1 railroad","$25"],["2 railroads","$50"],["3 railroads","$100"],["4 railroads","$200"]].map(([label, rent]) => (
-                  <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "5px 12px", background: "var(--surface)", borderRadius: 4, fontSize: 12 }}>
+                  <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "5px 12px", background: "var(--surface)", borderRadius: 0, fontSize: 12 }}>
                     <span style={{ color: "var(--text-muted)" }}>{label}</span>
                     <span style={{ color: "var(--text)", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{rent}</span>
                   </div>
@@ -162,7 +162,7 @@ export default function RulesPage() {
               <Rule title="Utilities">Power Grid and City Water, each $150 (mortgage value $75). Rent is a multiplier of the dice roll that sent the tenant there.</Rule>
               <div style={{ margin: "12px 0 20px 0", display: "flex", flexDirection: "column", gap: 4 }}>
                 {[["1 utility owned","4× dice roll"],["2 utilities owned","10× dice roll"]].map(([label, rent]) => (
-                  <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "5px 12px", background: "var(--surface)", borderRadius: 4, fontSize: 12 }}>
+                  <div key={label} style={{ display: "flex", justifyContent: "space-between", padding: "5px 12px", background: "var(--surface)", borderRadius: 0, fontSize: 12 }}>
                     <span style={{ color: "var(--text-muted)" }}>{label}</span>
                     <span style={{ color: "var(--text)", fontWeight: 700 }}>{rent}</span>
                   </div>

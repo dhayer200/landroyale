@@ -18,6 +18,10 @@ from sqlalchemy.orm import relationship
 from app.db.base import Base
 
 
+def _enum_values(obj):
+    return [e.value for e in obj]
+
+
 class GameMode(PyEnum):
     CASUAL = "casual"
     RANKED_1V1 = "ranked_1v1"
@@ -58,9 +62,9 @@ class Game(Base):
     __tablename__ = "games"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    mode = Column(Enum(GameMode), nullable=False, default=GameMode.CASUAL)
-    status = Column(Enum(GameStatus), nullable=False, default=GameStatus.LOBBY)
-    timer_mode = Column(Enum(TimerMode), default=TimerMode.NONE)
+    mode = Column(Enum(GameMode, values_callable=_enum_values), nullable=False, default=GameMode.CASUAL)
+    status = Column(Enum(GameStatus, values_callable=_enum_values), nullable=False, default=GameStatus.LOBBY)
+    timer_mode = Column(Enum(TimerMode, values_callable=_enum_values), default=TimerMode.NONE)
     invite_code = Column(String(8), unique=True, index=True, nullable=True)
     rng_seed = Column(Integer, nullable=True)
     max_players = Column(Integer, default=4)

@@ -53,7 +53,7 @@ export default function HistoryPage() {
           <div key={g.id}
             onClick={() => router.push(`/game/${g.id}/review`)}
             style={{
-              background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 12,
+              background: "var(--bg-card)", border: "1px solid var(--border)", borderRadius: 0,
               padding: "16px 20px", cursor: "pointer", transition: "border-color 0.15s",
             }}
             onMouseEnter={e => (e.currentTarget.style.borderColor = "var(--border)")}
@@ -75,7 +75,7 @@ export default function HistoryPage() {
               {g.players.map(p => (
                 <div key={p.seat_index} style={{
                   display: "flex", alignItems: "center", gap: 5,
-                  padding: "3px 8px", borderRadius: 20,
+                  padding: "3px 8px", borderRadius: 0,
                   background: "var(--surface)", border: "1px solid var(--surface-2)",
                 }}>
                   <div style={{ width: 7, height: 7, borderRadius: "50%", background: PLAYER_COLORS[p.seat_index % PLAYER_COLORS.length] }} />

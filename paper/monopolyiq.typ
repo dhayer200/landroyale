@@ -95,28 +95,151 @@ We make the following contributions:
 
 = Rule Standardization and Formal Assumptions
 
-All analysis uses the *official U.S. Atlantic City Monopoly ruleset* (Hasbro).
+All analysis uses the *official U.S. Atlantic City Monopoly ruleset* (Hasbro, 2023 edition) [4].
+Every rule that affects the mathematical model is pinned explicitly below.
 Common house rules are excluded because they distort the underlying probability
-structure:
+structure; the excluded rules and their effects are documented in Table 1.
 
-#table(
-  columns: (auto, 1fr),
-  inset: 6pt,
-  [*House Rule*], [*Why Excluded*],
-  [Free Parking jackpot], [Inflates cash supply; extends game by 30–50%],
-  [Double salary on Go], [Shifts ROI of Go-adjacent properties],
-  [Skip auctions], [Removes the most strategically rich mechanic],
-  [Rent immunity deals], [Unenforceable; creates collusion vectors],
+== Excluded House Rules
+
+#figure(
+  table(
+    columns: (auto, 1fr),
+    inset: 6pt,
+    [*House Rule*], [*Why Excluded*],
+    [Free Parking jackpot], [Inflates cash supply 20–40%; extends games by 30–50%; distorts property ROI],
+    [Double salary landing on Go], [Shifts expected value of Go-adjacent properties; invalidates Markov cashflow estimates],
+    [Skip auctions], [Removes the strategically richest mechanic; auction theory (Section 6) is inapplicable],
+    [Rent immunity / future-payment deals], [Unenforceable side contracts; create collusion vectors incompatible with the game-theoretic model],
+    [Player loans], [Non-standard; breaks the bankruptcy model (Section 8)],
+    [No building until full circuit], [Distorts early-game ROI and acquisition-phase analysis],
+  ),
+  caption: [House rules excluded from analysis and their mathematical effects.],
 )
 
-*Formal assumptions:*
-- Starting cash: \$1,500 per player.
-- Auctions are mandatory when a player declines to purchase.
-- Tradeable assets: properties, cash, Get Out of Jail Free (GOOJF) cards.
-- Bank supply is finite: 32 houses, 12 hotels.
-- All game state (property ownership, house counts, cash) is publicly observable.
-- Uncertainty enters only via dice rolls and card draws.
-- Opponent behavior is modeled via five parameterized baseline agents.
+== Official Rules Pinned
+
+The following rules are used verbatim. Any deviation would require re-deriving
+the affected mathematical modules.
+
+*Starting conditions.*
+Each player begins with \$1,500. Turn order is determined by highest single
+die roll; ties are re-rolled. The bank holds unlimited cash; properties, houses,
+and hotels are finite.
+
+*Movement and dice.*
+Each turn, the active player rolls two six-sided dice and moves forward by their
+sum. Rolling doubles grants an additional roll. Three consecutive doubles
+immediately sends the player to Jail without collecting the third roll's movement.
+
+*Go and salary.*
+A player collects \$200 upon passing or landing on Go. No bonus applies for
+landing directly on Go (the "double salary" house rule is excluded).
+
+*Jail.*
+A player enters Jail by: (a) rolling three consecutive doubles, (b) drawing a
+Go to Jail card, or (c) landing on square 30. While in Jail a player may still
+collect rent. Exit options:
+- Pay \$50 bail before rolling (on any of three turns).
+- Roll doubles (success exits jail; no extra movement from the doubles re-roll rule applies).
+- Use a Get Out of Jail Free (GOOJF) card.
+- On the third failed turn: pay \$50 and move the dice result regardless.
+Just Visiting (square 10, arriving by normal movement) is not Jail.
+
+*Property purchase.*
+When a player lands on an unowned property, they may purchase it at the listed
+price. If they decline, the property goes to *immediate open auction* among all
+players (including the decliner). There is no option to decline without
+triggering an auction.
+
+*Auctions.*
+Open ascending (English) format. Any player may bid; bidding starts at \$1
+with no minimum increment. The highest bidder wins and pays their bid. All
+players — including the player who declined to purchase — may participate.
+
+*Rent.*
+Rent is owed immediately upon landing. The owner must claim rent before the
+next player rolls; unclaimed rent is forfeited. No rent is collected on
+mortgaged properties. With a complete color group but no houses, the owner
+collects double the base rent.
+
+*Building.*
+A player may build houses or hotels on any turn (before or after rolling) if
+they own a complete, unmortgaged color group.
+- *Even building rule:* houses must be distributed as evenly as possible across
+  the group at all times. A player may not build a second house on any property
+  until all properties in the group have one house. The same constraint applies
+  to selling houses (must sell evenly).
+- House cost is fixed per color group (see board data).
+- Hotel: requires 4 houses on each property in the group, plus one hotel from
+  the bank. The 4 houses return to the bank.
+- *Hotel sell-back:* a hotel reverts to 4 houses per property if the bank has
+  sufficient house supply. If the bank cannot supply 4 houses per property,
+  the owner receives the sell-back value in cash (half the hotel cost) instead.
+- *Housing shortage:* if the bank has no houses, players may not build even if
+  otherwise eligible. Similarly, if the bank has no hotels, players may not
+  upgrade even with 4 houses on each property.
+- Bank supply: 32 houses, 12 hotels total.
+
+*Selling and mortgaging.*
+Houses sell back to the bank at half their purchase price. Mortgaging a property
+yields half its face value. The mortgage must be paid off at 110% of face value
+to unmortgage (the 10% premium represents interest). No rent may be collected
+on mortgaged properties, but the owner retains the property.
+
+*Mortgaged properties in trades.*
+A mortgaged property may be traded. The new owner must immediately pay the bank
+10% of the mortgage value as an interest fee. They may then unmortgage by paying
+the remaining 100% of face value, or leave it mortgaged (subject to the 10%
+fee on any future unmortgage).
+
+*Tradeable assets.*
+Players may trade: properties (mortgaged or not), cash, and GOOJF cards.
+Nothing else is tradeable (future rent promises, immunity deals, and side
+payments are not official Monopoly mechanics and are excluded).
+
+*Trade timing.*
+Trade proposals may only be initiated by the active player, on their own turn,
+before or after rolling dice. Trades may not be initiated during another player's
+turn or during an auction.
+
+*Chance and Community Chest.*
+Each deck has 16 cards shuffled once at game start. Cards are drawn cyclically;
+the deck is reshuffled only when exhausted. All drawn cards are publicly visible
+(card state is part of the observable game state used by Elizabeth).
+
+*Bankruptcy.*
+A player unable to pay a debt must immediately liquidate assets: sell houses at
+half price, mortgage properties. If still unable to pay:
+- If the debt is owed to another player: all remaining assets (cash, properties,
+  GOOJF cards) transfer to that player. Mortgaged properties transfer as-is;
+  the receiving player pays the 10% interest fee if they choose to unmortgage later.
+- If the debt is owed to the bank: all assets return to the bank; properties
+  are auctioned to remaining players at the start of the next relevant turn.
+The bankrupt player is eliminated. The game ends when only one player remains
+solvent.
+
+*Game end.*
+The last solvent player wins. In simulation, games that reach 200 rounds without
+a bankruptcy winner are resolved by net worth (cash + unmortgaged property face
+values + house/hotel liquidation value), reflecting a stalemate condition that
+arises from overly conservative bot behavior rather than a rules provision.
+
+== Formal Modeling Assumptions
+
+The following simplifications are made for mathematical tractability:
+
+- All game state is *publicly observable*: property ownership, house counts,
+  cash holdings, and the remaining Chance/Community Chest deck order are known
+  to all players. Uncertainty enters only via dice rolls and card draws.
+- Players are *rational utility maximizers* in the game-theoretic sense.
+  Elizabeth's decision rules approximate this; baseline opponents deviate
+  systematically (see Section 9).
+- Opponent behavior is modeled via five parameterized baseline agents (Random,
+  Greedy, Conservative, Aggressive, Mirror) rather than learned policies.
+- The *negotiation phase* (multi-party deals, coalition formation, side
+  agreements) is not analytically modeled. Elizabeth's trade evaluation (Section
+  7) is bilateral; multi-party dynamics are left to future work.
 
 // ─── 3. Markov Chain Model ────────────────────────────────────────────────────
 

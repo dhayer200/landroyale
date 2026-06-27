@@ -1,0 +1,16 @@
+matchup,bot_a,bot_b,n_games,seed,win_a,win_b,winrate_a,winrate_b,ci_95_pct,avg_turns,timeouts,winner
+Elizabeth vs Greedy,Elizabeth,Greedy,1000,2024,635,365,63.5,36.5,2.98,118.4,0,Elizabeth
+Elizabeth vs Conservative,Elizabeth,Conservative,1000,2024,410,590,41.0,59.0,3.05,234.9,0,Conservative
+Elizabeth vs Aggressive,Elizabeth,Aggressive,1000,2024,703,297,70.3,29.7,2.83,137.8,0,Elizabeth
+Elizabeth vs Random,Elizabeth,Random,1000,2024,438,562,43.8,56.2,3.08,400.8,0,Random
+Elizabeth vs Mirror,Elizabeth,Mirror,1000,2024,512,488,51.2,48.8,3.1,199.0,0,Elizabeth
+Greedy vs Conservative,Greedy,Conservative,1000,2024,397,603,39.7,60.3,3.03,176.4,0,Conservative
+Greedy vs Aggressive,Greedy,Aggressive,1000,2024,839,161,83.9,16.1,2.28,67.9,0,Greedy
+Greedy vs Random,Greedy,Random,1000,2024,417,583,41.7,58.3,3.06,284.4,0,Random
+Greedy vs Mirror,Greedy,Mirror,1000,2024,334,666,33.4,66.6,2.92,112.9,0,Mirror
+Conservative vs Aggressive,Conservative,Aggressive,1000,2024,863,137,86.3,13.7,2.13,54.8,0,Conservative
+Conservative vs Random,Conservative,Random,1000,2024,617,383,61.7,38.3,3.01,375.0,0,Conservative
+Conservative vs Mirror,Conservative,Mirror,1000,2024,587,413,58.7,41.3,3.05,248.0,0,Conservative
+Aggressive vs Random,Aggressive,Random,1000,2024,175,825,17.5,82.5,2.36,64.7,0,Random
+Aggressive vs Mirror,Aggressive,Mirror,1000,2024,289,711,28.9,71.1,2.81,129.6,0,Mirror
+Random vs Mirror,Random,Mirror,1000,2024,573,427,57.3,42.7,3.07,397.5,0,Random

@@ -111,7 +111,7 @@ function boardNetWorth(p: GameState["players"][0]): number {
 }
 
 export default function GameBoard({
-  gameState, seatIndex, onSquareClick, onPlayerSquareClick, pieces, lastLog, selectedSquare, onProposeTrade,
+  gameState, seatIndex, onSquareClick, onPlayerSquareClick, pieces, lastLog, selectedSquare, onProposeTrade, onOpenLedger,
 }: {
   gameState: GameState;
   seatIndex: number;
@@ -121,6 +121,7 @@ export default function GameBoard({
   lastLog?: string;
   selectedSquare?: number;
   onProposeTrade?: (toSeat: number) => void;
+  onOpenLedger?: (seatIndex: number) => void;
 }) {
   const humanPlayer = gameState.players.find(p => p.seatIndex === seatIndex);
   const humanPos = humanPlayer?.position ?? 0;
@@ -185,7 +186,7 @@ export default function GameBoard({
         gap: 1,
         backgroundColor: "#1a1209",
         border: "2px solid #3a2a10",
-        borderRadius: 2,
+        borderRadius: 0,
       }}>
         {SQUARES.map((sq) => {
           const { row, col } = gridPos(sq.pos);
@@ -245,8 +246,8 @@ export default function GameBoard({
                 gridColumn: col,
                 position: "relative",
                 background: cellBg,
-                border: isSelected ? "2px solid #c09a48" : borderStyle,
-                boxShadow: isSelected ? "inset 0 0 0 1px #c09a4888, 0 0 8px #c09a4855" : undefined,
+                border: isSelected ? "2px solid #6366f1" : borderStyle,
+                boxShadow: isSelected ? "inset 0 0 0 1px #6366f188, 0 0 8px #6366f155" : undefined,
                 zIndex: isSelected ? 20 : undefined,
                 display: "flex",
                 flexDirection: "column",
@@ -290,9 +291,9 @@ export default function GameBoard({
                   pointerEvents: "none",
                 }}>
                   {houseCount === 5
-                    ? <div style={{ width: 7, height: 7, background: "#ef4444", borderRadius: 1, border: "1px solid rgba(255,255,255,0.5)" }} />
+                    ? <div style={{ width: 7, height: 7, background: "#ef4444", borderRadius: 0, border: "1px solid rgba(255,255,255,0.5)" }} />
                     : Array.from({ length: houseCount }).map((_, i) => (
-                        <div key={i} style={{ width: 4, height: 4, background: "#4ade80", borderRadius: 1, border: "1px solid rgba(0,0,0,0.3)" }} />
+                        <div key={i} style={{ width: 4, height: 4, background: "#4ade80", borderRadius: 0, border: "1px solid rgba(0,0,0,0.3)" }} />
                       ))
                   }
                 </div>
@@ -499,21 +500,27 @@ export default function GameBoard({
 
               return (
                 <div key={p.seatIndex} style={{ marginBottom: 6, opacity: p.isBankrupt ? 0.25 : 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    {/* Trade button — shown for other (non-self) players */}
-                    {onProposeTrade && p.seatIndex !== seatIndex && !p.isBankrupt && (
-                      <button
-                        onClick={e => { e.stopPropagation(); onProposeTrade(p.seatIndex); }}
-                        title={`Propose trade with ${p.name}`}
-                        style={{ fontSize: 10, background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.35)", borderRadius: 3, cursor: "pointer", padding: "1px 4px", flexShrink: 0, color: "#a5b4fc", lineHeight: 1.4 }}>🤝</button>
-                    )}
                   <button onClick={() => setExpandedSeat(isExpanded ? null : p.seatIndex)}
-                    style={{ flex: 1, background: "none", border: "none", cursor: "pointer", padding: 0 }}>
+                    style={{ width: "100%", background: "none", border: "none", cursor: "pointer", padding: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 3 }}>
                       <div style={{ width: 16, height: 16, borderRadius: "50%", background: pColor, border: isActive ? "2px solid white" : "1px solid rgba(255,255,255,0.15)", boxShadow: isActive ? `0 0 6px ${pColor}` : undefined, flexShrink: 0, fontSize: 8, display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 900, color: "#000" }}>{p.seatIndex + 1}</div>
                       <span style={{ flex: 1, fontSize: 11, color: p.seatIndex === seatIndex ? "white" : "rgba(255,255,255,0.65)", textAlign: "left", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: p.seatIndex === seatIndex ? 600 : 400 }}>
                         {p.name}{p.seatIndex === seatIndex ? " ★" : ""}{p.inJail ? " 🔒" : ""}
                       </span>
+                      {/* Trade button */}
+                      {onProposeTrade && p.seatIndex !== seatIndex && !p.isBankrupt && (
+                        <button
+                          onClick={e => { e.stopPropagation(); onProposeTrade(p.seatIndex); }}
+                          title={`Propose trade with ${p.name}`}
+                          style={{ fontSize: 9, background: "rgba(99,102,241,0.15)", border: "1px solid rgba(99,102,241,0.35)", borderRadius: 0, cursor: "pointer", padding: "2px 5px", flexShrink: 0, color: "#a5b4fc", lineHeight: 1.4 }}>🤝</button>
+                      )}
+                      {/* Ledger button */}
+                      {onOpenLedger && (
+                        <button
+                          onClick={e => { e.stopPropagation(); onOpenLedger(p.seatIndex); }}
+                          title={`View ${p.name}'s ledger`}
+                          style={{ fontSize: 9, background: "rgba(255,255,255,0.06)", border: "1px solid rgba(255,255,255,0.12)", borderRadius: 0, cursor: "pointer", padding: "2px 5px", flexShrink: 0, color: "rgba(255,255,255,0.4)", lineHeight: 1.4 }}>📒</button>
+                      )}
                       <div style={{ textAlign: "right" }}>
                         <div style={{ fontSize: 10, fontVariantNumeric: "tabular-nums", color: "rgba(255,255,255,0.85)", fontWeight: 700 }}>${worth.toLocaleString()}</div>
                         <div style={{ fontSize: 8, color: "rgba(255,255,255,0.3)" }}>net worth</div>
@@ -526,7 +533,6 @@ export default function GameBoard({
                       {(p.goojfCards ?? 0) > 0 && <span style={{ color: "#fbbf24" }}>🃏×{p.goojfCards}</span>}
                     </div>
                   </button>
-                  </div>
 
                   {isExpanded && (
                     <div style={{ paddingLeft: 23, marginTop: 4 }}>
@@ -548,10 +554,15 @@ export default function GameBoard({
                                     <span style={{ flex: 1, fontSize: 10, color: mortgaged ? "rgba(255,255,255,0.25)" : "rgba(255,255,255,0.7)", textDecoration: mortgaged ? "line-through" : "none", textAlign: "left" }}>{sq.name}</span>
                                     {houses === 5 && <span style={{ fontSize: 9 }}>🏨</span>}
                                     {houses > 0 && houses < 5 && <span style={{ fontSize: 9, color: "#4ade80" }}>{houses}🏠</span>}
-                                    {price !== null && <span style={{ fontSize: 8, color: "rgba(255,255,255,0.22)", fontVariantNumeric: "tabular-nums" }}>${price}</span>}
-                                    {mortgaged
-                                      ? <span style={{ fontSize: 8, color: "#d97706" }}>MORT</span>
-                                      : rent !== null && <span style={{ fontSize: 9, color: "rgba(255,255,255,0.45)", fontVariantNumeric: "tabular-nums" }}>↳${rent}</span>}
+                                    <div style={{ textAlign: "right", flexShrink: 0 }}>
+                                      <div style={{ fontSize: 8, color: "rgba(255,255,255,0.35)", fontVariantNumeric: "tabular-nums", textDecoration: mortgaged ? "line-through" : "none" }}>
+                                        {price !== null ? `$${price}` : ""}
+                                      </div>
+                                      {mortgaged
+                                        ? <div style={{ fontSize: 8, color: "#f59e0b" }}>MORT</div>
+                                        : rent !== null && <div style={{ fontSize: 8, color: "#4ade80", fontVariantNumeric: "tabular-nums" }}>${rent}</div>
+                                      }
+                                    </div>
                                   </button>
                                 );
                               })}
@@ -568,7 +579,7 @@ export default function GameBoard({
           {/* Last action pill */}
           {lastLog && (
             <div style={{
-              flexShrink: 0, marginTop: 2, padding: "3px 6px", borderRadius: 4,
+              flexShrink: 0, marginTop: 2, padding: "3px 6px", borderRadius: 0,
               background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.06)",
               fontSize: 8, color: "rgba(255,255,255,0.4)", textAlign: "center",
               maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",

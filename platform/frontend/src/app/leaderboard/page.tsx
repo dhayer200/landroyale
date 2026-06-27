@@ -52,7 +52,7 @@ export default function LeaderboardPage() {
           {rows.map(row => (
             <div key={row.rank} style={{
               display: "grid", gridTemplateColumns: "40px 1fr 80px 80px 60px", gap: 8,
-              padding: "12px", borderRadius: 8, alignItems: "center",
+              padding: "12px", borderRadius: 0, alignItems: "center",
               background: row.rank <= 3 ? "var(--surface)" : "transparent",
               border: row.rank <= 3 ? "1px solid var(--surface-2)" : "1px solid transparent",
               transition: "background 0.1s",

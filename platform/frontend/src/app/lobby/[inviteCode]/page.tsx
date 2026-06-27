@@ -140,7 +140,7 @@ export default function LobbyWaitingPage() {
         width: "min(96vw, 640px)",
         background: "var(--bg-card)",
         border: "1px solid var(--border)",
-        borderRadius: 16,
+        borderRadius: 0,
         padding: "32px 36px",
       }}>
         <div style={{ textAlign: "center", marginBottom: 28 }}>
@@ -161,7 +161,7 @@ export default function LobbyWaitingPage() {
               onClick={() => { if (!myReady && lobby) { setSelectedPiece(piece.emoji); writePiece(lobby.id, piece.emoji); } }}
               disabled={myReady}
               style={{
-                padding: "14px 8px", borderRadius: 10, cursor: myReady ? "default" : "pointer",
+                padding: "14px 8px", borderRadius: 0, cursor: myReady ? "default" : "pointer",
                 textAlign: "center",
                 background: selectedPiece === piece.emoji ? "rgba(74,222,128,0.15)" : "var(--surface)",
                 border: selectedPiece === piece.emoji ? "2px solid rgba(74,222,128,0.6)" : "1px solid var(--surface-2)",
@@ -189,7 +189,7 @@ export default function LobbyWaitingPage() {
             return (
               <div key={p.seat_index} style={{
                 display: "flex", alignItems: "center", gap: 12, padding: "8px 12px",
-                borderRadius: 8, marginBottom: 6,
+                borderRadius: 0, marginBottom: 6,
                 background: isMe ? "var(--surface)" : "transparent",
                 border: isMe ? "1px solid rgba(255,255,255,0.1)" : "1px solid transparent",
               }}>
@@ -204,7 +204,7 @@ export default function LobbyWaitingPage() {
                   <div style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", marginTop: 1 }}>{role}</div>
                 </div>
                 <div style={{
-                  fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 20,
+                  fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 0,
                   background: isReady ? "rgba(74,222,128,0.15)" : "var(--surface)",
                   color: isReady ? "var(--success)" : "rgba(255,255,255,0.3)",
                   border: isReady ? "1px solid rgba(74,222,128,0.4)" : "1px solid rgba(255,255,255,0.1)",
@@ -221,7 +221,7 @@ export default function LobbyWaitingPage() {
           onClick={handleReady}
           disabled={myReady || starting}
           style={{
-            width: "100%", padding: "16px", borderRadius: 10,
+            width: "100%", padding: "16px", borderRadius: 0,
             fontSize: 16, fontWeight: 800, letterSpacing: 0.5,
             cursor: myReady ? "default" : "pointer",
             background: myReady ? "rgba(74,222,128,0.15)" : "var(--text)",

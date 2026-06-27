@@ -38,7 +38,7 @@ export default function ThemeToggle({ inline }: { inline?: boolean }) {
       style={{
         display: "flex", alignItems: "center", gap: 6,
         padding: inline ? "4px 10px" : "7px 12px",
-        borderRadius: 999,
+        borderRadius: 0,
         border: "1px solid var(--border)",
         background: inline ? "transparent" : "var(--bg-card-2)",
         cursor: "pointer",
@@ -49,7 +49,7 @@ export default function ThemeToggle({ inline }: { inline?: boolean }) {
       }}
     >
       <div style={{
-        width: 32, height: 18, borderRadius: 9,
+        width: 32, height: 18, borderRadius: 0,
         background: light ? "rgba(251,191,36,0.3)" : "rgba(99,102,241,0.3)",
         border: `1px solid ${light ? "rgba(251,191,36,0.5)" : "rgba(99,102,241,0.4)"}`,
         position: "relative", transition: "all 0.2s ease", flexShrink: 0,

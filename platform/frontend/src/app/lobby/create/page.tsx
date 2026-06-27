@@ -72,7 +72,7 @@ export default function CreateLobbyPage() {
             <label style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", marginBottom: 6, display: "block", textTransform: "uppercase", letterSpacing: 0.8 }}>Your name</label>
             <input type="text" value={displayName} onChange={e => setDisplayName(e.target.value)} onKeyDown={e => e.key === "Enter" && handleCreate()}
               placeholder="Display name" maxLength={32} autoFocus
-              style={{ width: "100%", padding: "10px 12px", borderRadius: 8, background: "var(--surface)", border: "1px solid var(--surface-2)", color: "var(--text)", fontSize: 14, outline: "none", boxSizing: "border-box" }} />
+              style={{ width: "100%", padding: "10px 12px", borderRadius: 0, background: "var(--surface)", border: "1px solid var(--surface-2)", color: "var(--text)", fontSize: 14, outline: "none", boxSizing: "border-box" }} />
           </div>
 
           {/* Player count slider */}
@@ -102,7 +102,7 @@ export default function CreateLobbyPage() {
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <button onClick={removeBot} disabled={botCount === 0}
-                style={{ width: 36, height: 36, borderRadius: 8, fontSize: 18, cursor: botCount === 0 ? "not-allowed" : "pointer", opacity: botCount === 0 ? 0.3 : 1, background: "var(--surface)", border: "1px solid rgba(255,255,255,0.1)", color: "var(--text)" }}>
+                style={{ width: 36, height: 36, borderRadius: 0, fontSize: 18, cursor: botCount === 0 ? "not-allowed" : "pointer", opacity: botCount === 0 ? 0.3 : 1, background: "var(--surface)", border: "1px solid rgba(255,255,255,0.1)", color: "var(--text)" }}>
                 −
               </button>
               {/* Bot slots visualization */}
@@ -121,14 +121,14 @@ export default function CreateLobbyPage() {
                 ))}
               </div>
               <button onClick={addBot} disabled={botCount >= maxPlayers - 1}
-                style={{ width: 36, height: 36, borderRadius: 8, fontSize: 18, cursor: botCount >= maxPlayers - 1 ? "not-allowed" : "pointer", opacity: botCount >= maxPlayers - 1 ? 0.3 : 1, background: "var(--surface)", border: "1px solid rgba(255,255,255,0.1)", color: "var(--text)" }}>
+                style={{ width: 36, height: 36, borderRadius: 0, fontSize: 18, cursor: botCount >= maxPlayers - 1 ? "not-allowed" : "pointer", opacity: botCount >= maxPlayers - 1 ? 0.3 : 1, background: "var(--surface)", border: "1px solid rgba(255,255,255,0.1)", color: "var(--text)" }}>
                 +
               </button>
             </div>
           </div>
 
           {/* Roster preview */}
-          <div style={{ padding: "12px", background: "var(--surface)", borderRadius: 8, border: "1px solid var(--surface)" }}>
+          <div style={{ padding: "12px", background: "var(--surface)", borderRadius: 0, border: "1px solid var(--surface)" }}>
             <div style={{ fontSize: 10, color: "rgba(255,255,255,0.3)", marginBottom: 8, textTransform: "uppercase", letterSpacing: 0.8 }}>
               {humanCount === 1 ? "You + " + botCount + " bot" + (botCount !== 1 ? "s" : "") + " · " + maxPlayers + " total" : `${humanCount} humans · ${botCount} bots · ${maxPlayers} total`}
             </div>
@@ -137,7 +137,7 @@ export default function CreateLobbyPage() {
                 const isHuman = i >= botCount;
                 return (
                   <div key={i} title={isHuman ? (displayName.trim() || "You") : BOT_NAMES[i] ?? `Bot ${i+1}`}
-                    style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", borderRadius: 6, background: isHuman ? "var(--surface-2)" : "transparent" }}>
+                    style={{ display: "flex", alignItems: "center", gap: 6, padding: "4px 8px", borderRadius: 0, background: isHuman ? "var(--surface-2)" : "transparent" }}>
                     <div style={{ width: 18, height: 18, borderRadius: "50%", background: PLAYER_COLORS[i % PLAYER_COLORS.length], display: "flex", alignItems: "center", justifyContent: "center", fontSize: 8, fontWeight: 900, color: "#000" }}>{i+1}</div>
                     <span style={{ fontSize: 12, color: isHuman ? "var(--text)" : "rgba(255,255,255,0.4)", maxWidth: 80, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {isHuman ? (displayName.trim() || "You") : BOT_NAMES[i] ?? `Bot ${i+1}`}
@@ -153,7 +153,7 @@ export default function CreateLobbyPage() {
         {error && <p style={{ color: "var(--danger)", fontSize: 13, marginTop: 16 }}>{error}</p>}
 
         <button onClick={handleCreate} disabled={loading}
-          style={{ width: "100%", padding: "13px", marginTop: 24, borderRadius: 8, background: loading ? "var(--border)" : "var(--text)", color: "var(--button-primary-text)", fontWeight: 700, fontSize: 15, cursor: loading ? "not-allowed" : "pointer", border: "none" }}>
+          style={{ width: "100%", padding: "13px", marginTop: 24, borderRadius: 0, background: loading ? "var(--border)" : "var(--text)", color: "var(--button-primary-text)", fontWeight: 700, fontSize: 15, cursor: loading ? "not-allowed" : "pointer", border: "none" }}>
           {loading ? "Creating…" : "Create Game →"}
         </button>
 

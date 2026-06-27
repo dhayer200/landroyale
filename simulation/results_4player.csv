@@ -1,0 +1,16 @@
+matchup,n_games,seed,avg_turns,timeouts,rank1_bot,rank1_pct,rank1_wins,rank2_bot,rank2_pct,rank2_wins,rank3_bot,rank3_pct,rank3_wins,rank4_bot,rank4_pct,rank4_wins
+Elizabeth vs Greedy vs Conservative vs Aggressive,100,2024,589.0,0,Elizabeth,36.0,36,Aggressive,35.0,35,Conservative,25.0,25,Greedy,4.0,4
+Elizabeth vs Greedy vs Conservative vs Random,100,2024,897.6,0,Elizabeth,40.0,40,Random,34.0,34,Conservative,25.0,25,Greedy,1.0,1
+Elizabeth vs Greedy vs Conservative vs Mirror,100,2024,844.1,0,Conservative,36.0,36,Elizabeth,32.0,32,Mirror,32.0,32,Greedy,0.0,0
+Elizabeth vs Greedy vs Aggressive vs Random,100,2024,810.0,0,Random,34.0,34,Aggressive,31.0,31,Elizabeth,30.0,30,Greedy,5.0,5
+Elizabeth vs Greedy vs Aggressive vs Mirror,100,2024,748.0,0,Elizabeth,35.0,35,Aggressive,32.0,32,Mirror,27.0,27,Greedy,6.0,6
+Elizabeth vs Greedy vs Random vs Mirror,100,2024,929.7,0,Random,46.0,46,Elizabeth,31.0,31,Mirror,22.0,22,Greedy,1.0,1
+Elizabeth vs Conservative vs Aggressive vs Random,100,2024,848.8,0,Aggressive,33.0,33,Elizabeth,28.0,28,Conservative,23.0,23,Random,16.0,16
+Elizabeth vs Conservative vs Aggressive vs Mirror,100,2024,940.9,0,Aggressive,37.0,37,Mirror,23.0,23,Elizabeth,22.0,22,Conservative,18.0,18
+Elizabeth vs Conservative vs Random vs Mirror,100,2024,1029.8,0,Elizabeth,37.0,37,Mirror,29.0,29,Conservative,21.0,21,Random,13.0,13
+Elizabeth vs Aggressive vs Random vs Mirror,100,2024,900.8,0,Aggressive,40.0,40,Elizabeth,30.0,30,Mirror,20.0,20,Random,10.0,10
+Greedy vs Conservative vs Aggressive vs Random,100,2024,576.8,0,Conservative,37.0,37,Random,32.0,32,Aggressive,29.0,29,Greedy,2.0,2
+Greedy vs Conservative vs Aggressive vs Mirror,100,2024,554.6,0,Aggressive,36.0,36,Mirror,32.0,32,Conservative,28.0,28,Greedy,4.0,4
+Greedy vs Conservative vs Random vs Mirror,100,2024,882.5,0,Random,48.0,48,Mirror,28.0,28,Conservative,23.0,23,Greedy,1.0,1
+Greedy vs Aggressive vs Random vs Mirror,100,2024,740.5,0,Random,39.0,39,Aggressive,29.0,29,Mirror,29.0,29,Greedy,3.0,3
+Conservative vs Aggressive vs Random vs Mirror,100,2024,680.0,0,Aggressive,50.0,50,Conservative,18.0,18,Random,16.0,16,Mirror,16.0,16

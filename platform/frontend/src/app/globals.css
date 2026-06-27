@@ -7,84 +7,82 @@
   50% { opacity: 0.55; }
 }
 
-/* ── Dark mode (default) — Lichess warm vintage palette ── */
+/* ── Dark mode (default) ── */
 :root {
-  --bg:              #161512;
-  --surface:         #262421;
-  --surface-2:       #302e2a;
-  --surface-3:       #3a3732;
-  --border:          #403d38;
-  --border-soft:     #2f2c28;
-  --text:            #d8d4cc;
-  --text-muted:      #9b968c;
-  --text-faint:      #6f6a62;
+  --bg:              #0d0f14;
+  --surface:         #141720;
+  --surface-2:       #1a1d28;
+  --surface-3:       #20243200;
+  --border:          #272b3a;
+  --border-soft:     #1e2130;
+  --text:            #e2e5f0;
+  --text-muted:      #8891aa;
+  --text-faint:      #525a72;
 
-  /* Vintage amber/gold accent instead of green */
-  --accent:          #c09a48;
-  --accent-hover:    #d4ae5c;
-  --accent-soft:     rgba(192, 154, 72, 0.12);
-  --accent-text:     #c09a48;
+  --accent:          #6366f1;
+  --accent-hover:    #7577f3;
+  --accent-soft:     rgba(99, 102, 241, 0.12);
+  --accent-text:     #818cf8;
 
-  --danger:          #c45b55;
-  --warning:         #d6a84f;
-  --info:            #6b9fd8;
-  --success:         #6ea850;
+  --danger:          #ef4444;
+  --warning:         #f59e0b;
+  --info:            #3b82f6;
+  --success:         #22c55e;
 
-  --button-primary-bg:   #d8d4cc;
-  --button-primary-text: #161512;
-  --panel-shadow:    rgba(0, 0, 0, 0.4);
+  --button-primary-bg:   #6366f1;
+  --button-primary-text: #ffffff;
+  --panel-shadow:    rgba(0, 0, 0, 0.5);
 
-  /* Surface overlays */
   --surface-hover:   rgba(255, 255, 255, 0.05);
   --surface-active:  rgba(255, 255, 255, 0.08);
 
   /* Legacy aliases */
-  --bg-card:      #262421;
-  --bg-card-2:    #302e2a;
-  --border-dim:   #2f2c28;
-  --fg:           #d8d4cc;
-  --fg-muted:     #9b968c;
-  --fg-dim:       #6f6a62;
-  --input-bg:     #262421;
+  --bg-card:      #141720;
+  --bg-card-2:    #1a1d28;
+  --border-dim:   #1e2130;
+  --fg:           #e2e5f0;
+  --fg-muted:     #8891aa;
+  --fg-dim:       #525a72;
+  --input-bg:     #141720;
 }
 
 /* ── Light mode ── */
 html.light {
-  --bg:              #f0ede8;
-  --surface:         #faf8f5;
-  --surface-2:       #ede9e2;
-  --surface-3:       #e0dbd2;
-  --border:          #c8c1b6;
-  --border-soft:     #d8d2c8;
-  --text:            #2c2a27;
-  --text-muted:      #6b6560;
-  --text-faint:      #9b9590;
+  --bg:              #f5f7fb;
+  --surface:         #ffffff;
+  --surface-2:       #f0f2f8;
+  --surface-3:       #e8ebf5;
+  --border:          #dde1ec;
+  --border-soft:     #e8ebf5;
+  --text:            #1a1c2e;
+  --text-muted:      #565d7a;
+  --text-faint:      #909ab8;
 
-  --accent:          #8a6c1e;
-  --accent-hover:    #9e7c28;
-  --accent-soft:     rgba(138, 108, 30, 0.1);
-  --accent-text:     #8a6c1e;
+  --accent:          #4f52d3;
+  --accent-hover:    #4346c0;
+  --accent-soft:     rgba(79, 82, 211, 0.1);
+  --accent-text:     #4f52d3;
 
-  --danger:          #b03a35;
-  --warning:         #9a6820;
-  --info:            #3a6fa0;
-  --success:         #3d7a2a;
+  --danger:          #dc2626;
+  --warning:         #d97706;
+  --info:            #2563eb;
+  --success:         #16a34a;
 
-  --button-primary-bg:   #2c2a27;
-  --button-primary-text: #f0ede8;
-  --panel-shadow:    rgba(0, 0, 0, 0.12);
+  --button-primary-bg:   #4f52d3;
+  --button-primary-text: #ffffff;
+  --panel-shadow:    rgba(0, 0, 0, 0.1);
 
   --surface-hover:   rgba(0, 0, 0, 0.04);
   --surface-active:  rgba(0, 0, 0, 0.07);
 
   /* Legacy aliases */
-  --bg-card:      #faf8f5;
-  --bg-card-2:    #ede9e2;
-  --border-dim:   #d8d2c8;
-  --fg:           #2c2a27;
-  --fg-muted:     #6b6560;
-  --fg-dim:       #9b9590;
-  --input-bg:     #faf8f5;
+  --bg-card:      #ffffff;
+  --bg-card-2:    #f0f2f8;
+  --border-dim:   #e8ebf5;
+  --fg:           #1a1c2e;
+  --fg-muted:     #565d7a;
+  --fg-dim:       #909ab8;
+  --input-bg:     #ffffff;
 }
 
 body {
@@ -98,13 +96,13 @@ body {
 .panel {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 0;
 }
 
 .panel-2 {
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 0;
 }
 
 input, textarea, select {
@@ -115,21 +113,21 @@ input, textarea, select {
 
 /* ── Force dark mode for the game board ── */
 .force-dark {
-  --bg:           #161512 !important;
-  --bg-card:      #262421 !important;
-  --bg-card-2:    #302e2a !important;
-  --border:       #403d38 !important;
-  --border-dim:   #2f2c28 !important;
-  --fg:           #d8d4cc !important;
-  --fg-muted:     #9b968c !important;
-  --fg-dim:       #6f6a62 !important;
-  --surface:      #262421 !important;
+  --bg:           #0d0f14 !important;
+  --bg-card:      #141720 !important;
+  --bg-card-2:    #1a1d28 !important;
+  --border:       #272b3a !important;
+  --border-dim:   #1e2130 !important;
+  --fg:           #e2e5f0 !important;
+  --fg-muted:     #8891aa !important;
+  --fg-dim:       #525a72 !important;
+  --surface:      #141720 !important;
   --surface-hover: rgba(255,255,255,0.05) !important;
-  --text:         #d8d4cc !important;
-  --text-muted:   #9b968c !important;
-  --text-faint:   #6f6a62 !important;
-  background: #161512 !important;
-  color: #d8d4cc !important;
+  --text:         #e2e5f0 !important;
+  --text-muted:   #8891aa !important;
+  --text-faint:   #525a72 !important;
+  background: #0d0f14 !important;
+  color: #e2e5f0 !important;
 }
 
 /* ── Mobile: game layout stacks vertically ── */

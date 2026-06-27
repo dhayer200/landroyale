@@ -22,10 +22,10 @@ export default function ErrorPage({
         <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 12 }}>
           {error.message || "Unknown error"}
         </div>
-        <pre style={{ fontSize: 11, color: "rgba(255,255,255,0.5)", background: "rgba(255,255,255,0.05)", padding: 16, borderRadius: 8, overflow: "auto", marginBottom: 20, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
+        <pre style={{ fontSize: 11, color: "rgba(255,255,255,0.5)", background: "rgba(255,255,255,0.05)", padding: 16, borderRadius: 0, overflow: "auto", marginBottom: 20, whiteSpace: "pre-wrap", wordBreak: "break-all" }}>
           {error.stack}
         </pre>
-        <button onClick={reset} style={{ padding: "10px 20px", borderRadius: 8, background: "white", color: "black", fontWeight: 700, cursor: "pointer", border: "none", fontSize: 13 }}>
+        <button onClick={reset} style={{ padding: "10px 20px", borderRadius: 0, background: "white", color: "black", fontWeight: 700, cursor: "pointer", border: "none", fontSize: 13 }}>
           Try again
         </button>
       </div>

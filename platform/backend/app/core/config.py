@@ -7,7 +7,7 @@ class Settings(BaseSettings):
     app_name: str = "MonopolyIQ"
     debug: bool = False
 
-    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5432/monopolyiq"
+    database_url: str = "postgresql+asyncpg://postgres:postgres@localhost:5433/monopolyiq"
     redis_url: str = "redis://localhost:6379/0"
 
     secret_key: str = "change-me-in-production"
@@ -18,9 +18,9 @@ class Settings(BaseSettings):
     clerk_secret_key: str = ""
 
     max_players_per_game: int = 4
-    turn_timer_blitz_sec: int = 30
-    turn_timer_rapid_sec: int = 90
-    turn_timer_classical_sec: int = 180
+    turn_timer_blitz_sec: int = 900
+    turn_timer_rapid_sec: int = 1800
+    turn_timer_classical_sec: int = 3600
     reconnect_window_sec: int = 120
 
 
